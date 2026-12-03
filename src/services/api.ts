@@ -1,0 +1,162 @@
+import { supabase } from '../lib/supabase'
+import type { SyncPlan } from '../lib/payPeriodSync'
+import type {
+  PayPeriod,
+  PaymentInput,
+  Profile,
+  SalaryPayment,
+  SettingsInput,
+  UserSettings,
+  WorkEntry,
+  WorkEntryInput,
+  WorkObject,
+  WorkObjectInput,
+} from '../types/db'
+import { toAppError } from './errors'
+
+/**
+ * All database access goes through this module. Row Level Security on the
+ * server guarantees each query only ever sees the signed-in user's rows;
+ * user_id defaults to auth.uid() in the database.
+ */
+
+const PAGE = 1000
+
+async function fetchAllRows<T>(table: string, order: { column: string; ascending: boolean }): Promise<T[]> {
+  const out: T[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from(table)
+      .select('*')
+      .order(order.column, { ascending: order.ascending })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (error) throw toAppError(error, 'Не вдалося завантажити дані')
+    out.push(...((data ?? []) as T[]))
+    if (!data || data.length < PAGE) break
+  }
+  return out
+}
+
+function check<T>(res: { data: T | null; error: unknown }, msg: string): T {
+  if (res.error) throw toAppError(res.error, msg)
+  if (res.data === null) throw toAppError(null, msg)
+  return res.data
+}
+
+// ---------- profile & settings ----------
+export async function getProfile(userId: string): Promise<Profile | null> {
+  const res = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
+  if (res.error) throw toAppError(res.error, 'Не вдалося завантажити профіль')
+  return res.data as Profile | null
+}
+
+export async function upsertProfile(userId: string, fullName: string): Promise<Profile> {
+  const res = await supabase.from('profiles').upsert({ id: userId, full_name: fullName.trim() || null }).select().single()
+  return check(res, 'Не вдалося зберегти профіль') as Profile
+}
+
+export async function getSettings(userId: string): Promise<UserSettings> {
+  const res = await supabase.from('user_settings').select('*').eq('user_id', userId).maybeSingle()
+  if (res.error) throw toAppError(res.error, 'Не вдалося завантажити налаштування')
+  if (res.data) return res.data as UserSettings
+  // Fallback if the signup trigger was not installed yet
+  const created = await supabase.from('user_settings').insert({ user_id: userId }).select().single()
+  return check(created, 'Не вдалося створити налаштування') as UserSettings
+}
+
+export async function updateSettings(userId: string, input: SettingsInput): Promise<UserSettings> {
+  const res = await supabase.from('user_settings').update(input).eq('user_id', userId).select().single()
+  return check(res, 'Не вдалося зберегти налаштування') as UserSettings
+}
+
+// ---------- work objects ----------
+export const listObjects = () => fetchAllRows<WorkObject>('work_objects', { column: 'created_at', ascending: true })
+
+export async function createObject(input: WorkObjectInput): Promise<WorkObject> {
+  const res = await supabase.from('work_objects').insert(input).select().single()
+  return check(res, "Не вдалося створити об'єкт") as WorkObject
+}
+
+export async function updateObject(id: string, input: Partial<WorkObjectInput> & { status?: WorkObject['status'] }): Promise<WorkObject> {
+  const res = await supabase.from('work_objects').update(input).eq('id', id).select().single()
+  return check(res, "Не вдалося оновити об'єкт") as WorkObject
+}
+
+// ---------- work entries ----------
+export const listEntries = () => fetchAllRows<WorkEntry>('work_entries', { column: 'work_date', ascending: false })
+
+export async function createEntry(input: WorkEntryInput): Promise<WorkEntry> {
+  const res = await supabase.from('work_entries').insert(input).select().single()
+  return check(res, 'Не вдалося зберегти запис') as WorkEntry
+}
+
+export async function updateEntry(id: string, input: WorkEntryInput): Promise<WorkEntry> {
+  const res = await supabase.from('work_entries').update(input).eq('id', id).select().single()
+  return check(res, 'Не вдалося оновити запис') as WorkEntry
+}
+
+export async function deleteEntry(id: string): Promise<void> {
+  const res = await supabase.from('work_entries').delete().eq('id', id).select('id')
+  if (res.error) throw toAppError(res.error, 'Не вдалося видалити запис')
+  if (!res.data?.length) throw toAppError(null, 'Запис не знайдено або вже видалено')
+}
+
+// ---------- pay periods ----------
+export const listPeriods = () => fetchAllRows<PayPeriod>('pay_periods', { column: 'period_start', ascending: false })
+
+export async function applySyncPlan(plan: SyncPlan): Promise<void> {
+  if (plan.finalize.length) {
+    const res = await supabase.from('pay_periods').update({ is_finalized: true }).in('id', plan.finalize)
+    if (res.error) throw toAppError(res.error, 'Не вдалося закрити період')
+  }
+  for (const u of plan.updateSnapshot) {
+    const { id, ...rest } = u
+    const res = await supabase.from('pay_periods').update(rest).eq('id', id).eq('is_finalized', false)
+    if (res.error) throw toAppError(res.error, 'Не вдалося оновити період')
+  }
+  if (plan.inserts.length) {
+    const res = await supabase.from('pay_periods').insert(plan.inserts)
+    if (res.error) throw toAppError(res.error, 'Не вдалося створити період')
+  }
+}
+
+export async function setPeriodFinalized(id: string, finalized: boolean): Promise<void> {
+  const res = await supabase.from('pay_periods').update({ is_finalized: finalized }).eq('id', id)
+  if (res.error) throw toAppError(res.error, 'Не вдалося змінити статус періоду')
+}
+
+/** Correct the rate/tax snapshot of a period (re-opens, updates, finalizes again if it was closed). */
+export async function updatePeriodSnapshot(p: PayPeriod, rate: number, tax: number): Promise<void> {
+  if (p.is_finalized) await setPeriodFinalized(p.id, false)
+  const res = await supabase
+    .from('pay_periods')
+    .update({ hourly_rate_snapshot: rate, tax_percentage_snapshot: tax, is_finalized: p.is_finalized })
+    .eq('id', p.id)
+  if (res.error) throw toAppError(res.error, 'Не вдалося оновити ставку періоду')
+}
+
+/** Remove open, unpaid periods so they are regenerated with a new period rule. */
+export async function deleteOpenUnpaidPeriods(): Promise<void> {
+  const res = await supabase.from('pay_periods').delete().eq('is_finalized', false).eq('paid_amount', 0)
+  if (res.error) throw toAppError(res.error, 'Не вдалося оновити періоди')
+}
+
+// ---------- payments ----------
+export const listPayments = () => fetchAllRows<SalaryPayment>('salary_payments', { column: 'payment_date', ascending: false })
+
+export async function createPayment(input: PaymentInput): Promise<SalaryPayment> {
+  const res = await supabase.from('salary_payments').insert(input).select().single()
+  return check(res, 'Не вдалося зберегти виплату') as SalaryPayment
+}
+
+export async function updatePayment(id: string, input: Omit<PaymentInput, 'pay_period_id'>): Promise<SalaryPayment> {
+  const res = await supabase.from('salary_payments').update(input).eq('id', id).select().single()
+  return check(res, 'Не вдалося оновити виплату') as SalaryPayment
+}
+
+export async function deletePayment(id: string): Promise<void> {
+  const res = await supabase.from('salary_payments').delete().eq('id', id).select('id')
+  if (res.error) throw toAppError(res.error, 'Не вдалося видалити виплату')
+  if (!res.data?.length) throw toAppError(null, 'Виплату не знайдено')
+}

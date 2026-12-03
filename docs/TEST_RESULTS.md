@@ -1,0 +1,33 @@
+# Test results (executed 3 December 2026, build environment: Linux, Node 22)
+
+Every result below comes from an actual run. Nothing was run against a cloud Supabase
+project: no credentials exist yet. "Real Supabase" means the official local stack
+started with `npx supabase start` (Postgres 17 + GoTrue + PostgREST in Docker),
+which runs the same software as the hosted service.
+
+| Check | Command | Result |
+|---|---|---|
+| TypeScript | `npm run typecheck` (part of `npm run check`) | pass, 0 errors |
+| Lint | `npm run lint` (oxlint) | pass, 0 warnings, 0 errors |
+| Unit + UI tests | `npm test` | **74 passed**, 10 skipped (the integration suite skips without a database); ran 6 times in a row, all green |
+| Production build | `npm run build` | pass |
+| Migration + SQL tests | `npm run test:db` (plain PostgreSQL 16 with a Supabase auth shim) | **47 checks passed** |
+| Migration on Supabase stack | `npx supabase start` | migration applied without errors |
+| Integration tests | `npm run test:integration` against the local Supabase stack | **10 passed** |
+| Browser end-to-end | `tests/e2e/e2e.mjs` (Chrome, production build + local Supabase) | **all steps passed**, no console errors, no horizontal overflow at 375 / 390 / 768 / 1024 / 1440 px in dark and light themes |
+| Application startup | `vite preview` serving `dist/` | served, all routes return the app (SPA) |
+
+## Bugs found and fixed during testing
+
+* Work Time filters overflowed horizontally by 42 px at 1024 px width → layout changed.
+* Modal autofocus could move focus to the date field while the user was already typing
+  (characters landed in the wrong field on slow devices) → it now focuses the hours
+  field only if the user has not focused anything yet, and no longer re-runs on every render.
+* Forms re-initialised in effects could race with fast input → forms now mount fresh
+  on open with their initial values.
+
+## Not tested here (needs your accounts)
+
+* Real email delivery (confirmation, password reset) from your Supabase project.
+* The deployed Vercel site (use the checklist in `DEPLOYMENT.md`).
+* Physical phones/tablets (layouts were checked in Chrome at the listed widths).

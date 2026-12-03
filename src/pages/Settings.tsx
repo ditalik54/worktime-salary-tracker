@@ -1,0 +1,291 @@
+import { useState, type FormEvent } from 'react'
+import type { UserSettings } from '../types/db'
+import { Download, KeyRound, LogOut, Monitor, Moon, Sun } from 'lucide-react'
+import { useData } from '../context/DataContext'
+import { useAuth } from '../context/AuthContext'
+import { useTheme, type ThemePref } from '../context/ThemeContext'
+import { useToast } from '../context/ToastContext'
+import { PageState } from '../components/PageState'
+import { PageHeader } from '../components/ui/PageHeader'
+import { Card, CardHeader } from '../components/ui/Card'
+import { Button } from '../components/ui/Button'
+import { Input, Select } from '../components/ui/Field'
+import { cn } from '../components/ui/cn'
+import { parseMoney, parsePercent } from '../lib/validation'
+import { SUPPORTED_CURRENCIES, formatPeriod, formatDate } from '../lib/format'
+import { paymentDateFor, periodForDate } from '../lib/periods'
+import { downloadCsv } from '../lib/csv'
+import { entriesCsv, monthlySummaryCsv, objectStatsCsv, paymentsCsv, salaryHistoryCsv } from '../lib/exports'
+
+export default function Settings() {
+  return (
+    <PageState>
+      <SettingsContent />
+    </PageState>
+  )
+}
+
+function SettingsContent() {
+  return (
+    <div className="animate-fade-in">
+      <PageHeader title="Налаштування" subtitle="Профіль, ставка, розрахункові періоди, тема і ваші дані" />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <SalarySettings />
+        <div className="grid content-start gap-6">
+          <ProfileSettings />
+          <ThemeSettings />
+        </div>
+        <ExportSettings />
+        <AccountSettings />
+      </div>
+    </div>
+  )
+}
+
+function SalarySettings() {
+  const { settings } = useData()
+  if (!settings) return null
+  // re-mount (and re-initialise the form) whenever the saved settings change
+  return <SalarySettingsForm key={JSON.stringify(settings)} settings={settings} />
+}
+
+function SalarySettingsForm({ settings }: { settings: UserSettings }) {
+  const { saveSettings, today } = useData()
+  const toast = useToast()
+  const [rate, setRate] = useState(String(Number(settings.hourly_rate)))
+  const [tax, setTax] = useState(String(Number(settings.tax_percentage)))
+  const [currency, setCurrency] = useState(settings.currency)
+  const [paymentDay, setPaymentDay] = useState(String(settings.payment_day))
+  const [startDay, setStartDay] = useState(String(settings.period_start_day))
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState(false)
+
+
+  const sd = Number(startDay) || 10
+  const pd = Number(paymentDay) || 25
+  const example = periodForDate(today, { startDay: sd, paymentDay: pd })
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const errs: Record<string, string> = {}
+    const r = parseMoney(rate)
+    const t = parsePercent(tax)
+    if (r === null) errs.rate = 'Введіть ставку, напр. 30 або 32.50'
+    if (t === null) errs.tax = 'Відсоток від 0 до 100'
+    setErrors(errs)
+    if (r === null || t === null) return
+    setSaving(true)
+    try {
+      await saveSettings({ hourly_rate: r, tax_percentage: t, currency, payment_day: pd, period_start_day: sd })
+      toast.success('Налаштування збережено. Закриті періоди не змінено.')
+    } catch (err) {
+      toast.error((err as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Зарплата і періоди" subtitle="Нові значення застосовуються до поточного і майбутніх періодів" />
+      <form onSubmit={submit} className="grid gap-4 p-5" noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label="Ставка за годину" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} error={errors.rate} suffix={currency === 'PLN' ? 'zł' : currency} />
+          <Input label="Податок" inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} error={errors.tax} suffix="%" />
+        </div>
+        <Select label="Валюта" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+          {SUPPORTED_CURRENCIES.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </Select>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Select label="Початок періоду (день місяця)" value={startDay} onChange={(e) => setStartDay(e.target.value)} hint="1–28, щоб день був у кожному місяці">
+            {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+              <option key={d}>{d}</option>
+            ))}
+          </Select>
+          <Select label="День виплати" value={paymentDay} onChange={(e) => setPaymentDay(e.target.value)} hint="Якщо днів у місяці менше — останній день">
+            {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+              <option key={d}>{d}</option>
+            ))}
+          </Select>
+        </div>
+        <div className="rounded-xl bg-surface-2 px-4 py-3 text-[13px] text-muted">
+          Поточний період за цим правилом: <span className="text-fg">{formatPeriod(example.start, example.end)}</span>, виплата{' '}
+          <span className="text-fg">{formatDate(paymentDateFor(example, pd))}</span>. День {sd} належить новому періоду.
+        </div>
+        {settings && (sd !== settings.period_start_day || pd !== settings.payment_day) && (
+          <p className="rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-[13px]">
+            Зміна правила періоду не змінює закриті періоди. Відкриті періоди без виплат буде перебудовано за новим правилом.
+          </p>
+        )}
+        <div>
+          <Button type="submit" loading={saving}>
+            Зберегти
+          </Button>
+        </div>
+      </form>
+    </Card>
+  )
+}
+
+function ProfileSettings() {
+  const { profile } = useData()
+  return <ProfileForm key={profile?.full_name ?? ''} initial={profile?.full_name ?? ''} />
+}
+
+function ProfileForm({ initial }: { initial: string }) {
+  const { saveProfile } = useData()
+  const { user } = useAuth()
+  const toast = useToast()
+  const [name, setName] = useState(initial)
+  const [saving, setSaving] = useState(false)
+
+  return (
+    <Card>
+      <CardHeader title="Профіль" />
+      <form
+        className="grid gap-4 p-5"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setSaving(true)
+          try {
+            await saveProfile(name)
+            toast.success('Профіль збережено')
+          } catch (err) {
+            toast.error((err as Error).message)
+          } finally {
+            setSaving(false)
+          }
+        }}
+      >
+        <Input label="Ім'я" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+        <Input label="Email" value={user?.email ?? ''} disabled readOnly />
+        <div>
+          <Button type="submit" variant="secondary" loading={saving}>
+            Зберегти профіль
+          </Button>
+        </div>
+      </form>
+    </Card>
+  )
+}
+
+function ThemeSettings() {
+  const { theme, setTheme } = useTheme()
+  const options: Array<{ v: ThemePref; label: string; icon: typeof Sun }> = [
+    { v: 'dark', label: 'Темна', icon: Moon },
+    { v: 'light', label: 'Світла', icon: Sun },
+    { v: 'system', label: 'Системна', icon: Monitor },
+  ]
+  return (
+    <Card>
+      <CardHeader title="Тема" />
+      <div className="grid grid-cols-3 gap-2 p-5" role="radiogroup" aria-label="Тема оформлення">
+        {options.map((o) => (
+          <button
+            key={o.v}
+            role="radio"
+            aria-checked={theme === o.v}
+            onClick={() => setTheme(o.v)}
+            className={cn(
+              'flex h-20 flex-col items-center justify-center gap-2 rounded-xl border text-[13px] font-medium transition-colors',
+              theme === o.v ? 'border-accent bg-accent-soft text-fg' : 'border-line bg-surface-2 text-muted hover:text-fg',
+            )}
+          >
+            <o.icon className="size-5" />
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+function ExportSettings() {
+  const { entries, objects, periods, payments, rateSource, today } = useData()
+  const stamp = today
+  const items = [
+    { label: 'Усі записи годин', file: `zapysy-hodyn_${stamp}.csv`, make: () => entriesCsv(entries, objects), n: entries.length },
+    { label: 'Звіт по місяцях', file: `misiachnyi-zvit_${stamp}.csv`, make: () => monthlySummaryCsv(entries, rateSource), n: entries.length },
+    { label: "Статистика об'єктів", file: `obiekty_${stamp}.csv`, make: () => objectStatsCsv(entries, objects, rateSource), n: entries.length },
+    { label: 'Історія зарплати', file: `zarplata_${stamp}.csv`, make: () => salaryHistoryCsv(periods), n: periods.length },
+    { label: 'Історія виплат', file: `vyplaty_${stamp}.csv`, make: () => paymentsCsv(payments, periods), n: payments.length },
+  ]
+  return (
+    <Card>
+      <CardHeader title="Експорт даних" subtitle="CSV (роздільник «;», UTF-8) — відкривається в Excel, Numbers, Google Sheets" />
+      <ul className="mt-3 divide-y divide-line">
+        {items.map((i) => (
+          <li key={i.label} className="flex items-center justify-between gap-3 px-5 py-3">
+            <span className="text-sm">{i.label}</span>
+            <Button variant="secondary" size="sm" disabled={!i.n} icon={<Download className="size-3.5" />} onClick={() => downloadCsv(i.file, i.make())}>
+              CSV
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <p className="px-5 pt-1 pb-5 text-xs text-faint">
+        Дані зберігаються в базі Supabase. Інструкція з ручного резервного копіювання бази — у файлі docs/BACKUP.md репозиторію.
+      </p>
+    </Card>
+  )
+}
+
+function AccountSettings() {
+  const { signOut, updatePassword } = useAuth()
+  const toast = useToast()
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [err, setErr] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  return (
+    <Card>
+      <CardHeader title="Обліковий запис" />
+      <form
+        className="grid gap-4 p-5"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (pw.length < 8) return setErr('Мінімум 8 символів')
+          if (pw !== pw2) return setErr('Паролі не збігаються')
+          setErr(undefined)
+          setSaving(true)
+          try {
+            await updatePassword(pw)
+            setPw('')
+            setPw2('')
+            toast.success('Пароль змінено')
+          } catch (e2) {
+            toast.error((e2 as Error).message)
+          } finally {
+            setSaving(false)
+          }
+        }}
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label="Новий пароль" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} error={err} />
+          <Input label="Повторіть пароль" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="secondary" loading={saving} icon={<KeyRound className="size-4" />} disabled={!pw}>
+            Змінити пароль
+          </Button>
+          <Button
+            variant="ghost"
+            className="text-danger hover:text-danger"
+            icon={<LogOut className="size-4" />}
+            onClick={async () => {
+              try {
+                await signOut()
+              } catch (e) {
+                toast.error((e as Error).message)
+              }
+            }}
+          >
+            Вийти з акаунта
+          </Button>
+        </div>
+      </form>
+    </Card>
+  )
+}

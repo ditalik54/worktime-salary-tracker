@@ -1,0 +1,168 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Archive, ArchiveRestore, Building2, Download, MapPin, Pencil, Plus } from 'lucide-react'
+import { useData } from '../context/DataContext'
+import { useToast } from '../context/ToastContext'
+import { PageState } from '../components/PageState'
+import { PageHeader } from '../components/ui/PageHeader'
+import { Card } from '../components/ui/Card'
+import { Button } from '../components/ui/Button'
+import { Segmented } from '../components/ui/Segmented'
+import { EmptyState } from '../components/ui/Feedback'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { Badge } from '../components/ui/Badge'
+import { ObjectFormModal } from '../components/forms/ObjectFormModal'
+import { formatDate, formatHoursH } from '../lib/format'
+import { monthKey } from '../lib/dates'
+import { toScaled } from '../lib/money'
+import { downloadCsv } from '../lib/csv'
+import { objectStatsCsv } from '../lib/exports'
+import type { WorkObject } from '../types/db'
+
+export default function Objects() {
+  return (
+    <PageState>
+      <ObjectsContent />
+    </PageState>
+  )
+}
+
+function ObjectsContent() {
+  const { objects, entries, today, editObject, rateSource } = useData()
+  const toast = useToast()
+  const [tab, setTab] = useState<'active' | 'archived'>('active')
+  const [editing, setEditing] = useState<WorkObject | null>(null)
+  const [formOpen, setFormOpen] = useState(false)
+  const [archiving, setArchiving] = useState<WorkObject | null>(null)
+
+  const stats = useMemo(() => {
+    const m = monthKey(today)
+    const map = new Map<string, { total: number; month: number; count: number; last: string | null }>()
+    for (const e of entries) {
+      const s = map.get(e.work_object_id) ?? { total: 0, month: 0, count: 0, last: null }
+      const h = toScaled(e.hours)
+      s.total += h
+      s.count += 1
+      if (monthKey(e.work_date) === m) s.month += h
+      if (!s.last || e.work_date > s.last) s.last = e.work_date
+      map.set(e.work_object_id, s)
+    }
+    return map
+  }, [entries, today])
+
+  const list = objects.filter((o) => o.status === tab)
+  const counts = { active: objects.filter((o) => o.status === 'active').length, archived: objects.filter((o) => o.status === 'archived').length }
+
+  const toggleArchive = async (o: WorkObject) => {
+    const next = o.status === 'active' ? 'archived' : 'active'
+    try {
+      await editObject(o.id, { status: next })
+      toast.success(next === 'archived' ? "Об'єкт перенесено в архів" : "Об'єкт відновлено")
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  return (
+    <div className="animate-fade-in">
+      <PageHeader
+        title="Об'єкти"
+        subtitle="Місця роботи. Архівні об'єкти зберігають усю історію годин."
+        actions={
+          <>
+            <Button variant="secondary" icon={<Download className="size-4" />} disabled={!entries.length} onClick={() => downloadCsv('obiekty-statystyka.csv', objectStatsCsv(entries, objects, rateSource))}>
+              CSV
+            </Button>
+            <Button icon={<Plus className="size-4" />} onClick={() => { setEditing(null); setFormOpen(true) }}>
+              Новий об'єкт
+            </Button>
+          </>
+        }
+      />
+      <Segmented<'active' | 'archived'>
+        className="mb-4"
+        ariaLabel="Статус об'єктів"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'active', label: `Активні · ${counts.active}` },
+          { value: 'archived', label: `Архів · ${counts.archived}` },
+        ]}
+      />
+
+      {list.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<Building2 className="size-5" />}
+            title={tab === 'active' ? "Немає активних об'єктів" : 'Архів порожній'}
+            text={tab === 'active' ? "Створіть об'єкт, щоб записувати на нього години." : "Сюди потрапляють об'єкти, на яких роботу завершено."}
+            action={tab === 'active' && <Button icon={<Plus className="size-4" />} onClick={() => { setEditing(null); setFormOpen(true) }}>Новий об'єкт</Button>}
+          />
+        </Card>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {list.map((o) => {
+            const s = stats.get(o.id)
+            return (
+              <Card key={o.id} className="group flex flex-col p-5 transition-colors hover:border-line-strong">
+                <div className="flex items-start justify-between gap-3">
+                  <Link to={`/objects/${o.id}`} className="min-w-0 flex-1">
+                    <h3 className="truncate text-[15px] font-semibold group-hover:text-accent">{o.name}</h3>
+                    {o.address && (
+                      <p className="mt-1 flex items-center gap-1 truncate text-xs text-muted">
+                        <MapPin className="size-3 shrink-0" />
+                        {o.address}
+                      </p>
+                    )}
+                  </Link>
+                  {o.status === 'archived' && <Badge>архів</Badge>}
+                </div>
+                <dl className="tabular mt-4 grid grid-cols-2 gap-3">
+                  <div className="rounded-xl bg-surface-2 px-3 py-2">
+                    <dt className="text-[11px] text-faint">Цього місяця</dt>
+                    <dd className="text-sm font-semibold">{formatHoursH(s?.month ?? 0)}</dd>
+                  </div>
+                  <div className="rounded-xl bg-surface-2 px-3 py-2">
+                    <dt className="text-[11px] text-faint">Всього</dt>
+                    <dd className="text-sm font-semibold">{formatHoursH(s?.total ?? 0)}</dd>
+                  </div>
+                </dl>
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-3">
+                  <p className="text-xs text-faint">Створено {formatDate(o.created_at.slice(0, 10))}</p>
+                  <div className="flex">
+                    <Button variant="ghost" size="icon" aria-label="Редагувати" onClick={() => { setEditing(o); setFormOpen(true) }}>
+                      <Pencil className="size-4" />
+                    </Button>
+                    {o.status === 'active' ? (
+                      <Button variant="ghost" size="icon" aria-label="Архівувати" title="Архівувати" onClick={() => setArchiving(o)}>
+                        <Archive className="size-4" />
+                      </Button>
+                    ) : (
+                      <Button variant="ghost" size="icon" aria-label="Відновити" title="Відновити" onClick={() => toggleArchive(o)}>
+                        <ArchiveRestore className="size-4" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+      )}
+
+      <ObjectFormModal open={formOpen} object={editing} onClose={() => setFormOpen(false)} />
+      <ConfirmDialog
+        open={!!archiving}
+        title="Архівувати об'єкт?"
+        tone="primary"
+        confirmLabel="Архівувати"
+        message={`«${archiving?.name}» зникне зі списку для нових записів. Усі години й статистика збережуться, об'єкт можна відновити будь-коли.`}
+        onClose={() => setArchiving(null)}
+        onConfirm={async () => {
+          if (archiving) await toggleArchive(archiving)
+          setArchiving(null)
+        }}
+      />
+    </div>
+  )
+}
