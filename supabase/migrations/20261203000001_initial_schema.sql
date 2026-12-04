@@ -4,7 +4,8 @@
 -- Run with `supabase db push` or paste into Supabase SQL Editor.
 -- =====================================================================
 
-create extension if not exists btree_gist;
+-- Supabase keeps extensions in the "extensions" schema (on its default search_path)
+create extension if not exists btree_gist with schema extensions;
 
 -- ---------------------------------------------------------------------
 -- Helper: updated_at

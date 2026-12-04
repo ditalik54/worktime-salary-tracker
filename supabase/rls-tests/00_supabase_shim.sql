@@ -1,4 +1,6 @@
 -- =====================================================================
+create schema if not exists extensions;
+alter database postgres set search_path = "$user", public, extensions;
 -- TEST-ONLY shim that imitates the parts of Supabase the migrations use
 -- (auth schema, auth.users, auth.uid(), anon/authenticated roles).
 -- Used to run the RLS tests on a plain local PostgreSQL.
