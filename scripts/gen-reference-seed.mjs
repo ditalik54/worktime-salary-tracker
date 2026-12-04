@@ -1,6 +1,6 @@
-// Generates supabase/migrations/20261204000002_reference_data.sql from the
+// Generates a reference-data migration (countries, currencies, tax rules) from the
 // app's own reference data, so the database and the UI never disagree.
-// Usage: node scripts/gen-reference-seed.mjs   (Node 22.18+ strips TS types natively)
+// Usage: node scripts/gen-reference-seed.mjs supabase/migrations/<new>_reference_data.sql (Node 22.18+)
 import { writeFileSync } from 'node:fs'
 import { COUNTRIES } from '../src/lib/geo/countries.ts'
 import { CURRENCIES } from '../src/lib/geo/currencies.ts'
@@ -31,5 +31,12 @@ ${TAX_RULES.map(
 ).join(',\n')}
 on conflict (rule_version) do nothing;
 `
-writeFileSync(new URL('../supabase/migrations/20261204000002_reference_data.sql', import.meta.url), sql)
+// Usage: node scripts/gen-reference-seed.mjs supabase/migrations/<timestamp>_reference_data.sql
+// Always write a NEW migration file: applied migrations are never edited.
+const out = process.argv[2]
+if (!out) {
+  console.error('Give the new migration file path, e.g. supabase/migrations/20270101000001_reference_data.sql')
+  process.exit(1)
+}
+writeFileSync(out, sql)
 console.log('written', COUNTRIES.length, 'countries,', CURRENCIES.length, 'currencies,', TAX_RULES.length, 'rules')

@@ -12,7 +12,8 @@ select tests.ok((select default_currency from public.countries where code = 'BG'
 select tests.ok((select is_historical from public.currencies where code = 'BGN'), 'BGN kept only as a historical currency');
 select tests.ok((select minor_units from public.currencies where code = 'ISK') = 0, 'ISK has 0 minor units (ISO 4217)');
 select tests.ok((select default_currency from public.countries where code = 'XK') = 'EUR', 'Kosovo (XK) uses EUR');
-select tests.ok((select count(*) from public.tax_rules) = 6, 'six verified tax rules seeded');
+select tests.ok((select count(*) from public.tax_rules) = 8, 'eight verified tax rules seeded (PL 3, GB 1, UA 2, SE 2)');
+select tests.ok((select count(*) from public.tax_rules where country_code = 'SE' and support_status = 'full') = 2, 'Sweden 2026 rules (before and from 1 April) are fully supported');
 select tests.ok((select count(*) from public.tax_rules where cardinality(source_urls) = 0) = 0, 'every tax rule has an official source');
 select tests.ok((select (parameters ->> 'pensionDisabilityAnnualCap')::bigint from public.tax_rules where rule_version = 'PL-UOP-2026.1') = 28260000,
                 'PL 2026 30x cap stored in minor units');
@@ -31,7 +32,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', true);
 
 select tests.ok((select count(*) from public.countries) = 50, 'signed-in user can read countries');
-select tests.ok((select count(*) from public.tax_rules) = 6, 'signed-in user can read tax rules');
+select tests.ok((select count(*) from public.tax_rules) = 8, 'signed-in user can read tax rules');
 select tests.fails($$insert into public.countries (code, name_uk, name_en, default_currency) values ('ZZ', 'x', 'x', 'EUR')$$,
                    'users cannot change reference data');
 select tests.fails($$update public.tax_rules set parameters = '{}'::jsonb$$, 'users cannot change tax rules');

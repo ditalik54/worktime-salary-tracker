@@ -1,10 +1,16 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { COUNTRIES, CURRENCIES } from '../../src/lib/geo'
 import { TAX_RULES } from '../../src/lib/tax/rules'
 
-const seed = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261204000002_reference_data.sql'), 'utf8')
+const dir = resolve(process.cwd(), 'supabase/migrations')
+// every reference-data migration together (later ones add rule versions, earlier ones are never edited)
+const seed = readdirSync(dir)
+  .filter((f) => f.endsWith('_reference_data.sql') || f.includes('_reference_data_'))
+  .sort()
+  .map((f) => readFileSync(resolve(dir, f), 'utf8'))
+  .join('\n')
 
 describe('database reference seed matches the app configuration', () => {
   it('every country, currency and rule version is in the generated migration', () => {

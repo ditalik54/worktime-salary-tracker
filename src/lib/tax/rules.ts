@@ -26,7 +26,7 @@ export interface TaxRuleDef {
   effectiveTo: string
   version: string
   status: SupportStatus
-  calculator: 'pl_employment' | 'pl_mandate' | 'pl_specific_work' | 'uk_paye' | 'ua_employment' | 'ua_civil'
+  calculator: 'pl_employment' | 'pl_mandate' | 'pl_specific_work' | 'uk_paye' | 'ua_employment' | 'ua_civil' | 'se_employment'
   parameters: Record<string, unknown>
   limitations: string[]
   sources: RuleSource[]
@@ -61,6 +61,46 @@ const PL_2026_COMMON = {
   youthReliefLimit: 8_552_800,
   minimumWage: 480_600,
 }
+
+
+const SE_SOURCES: RuleSource[] = [
+  { title: 'Skatteverket — Teknisk beskrivning för skattetabeller 2026 (SKV 433, utgåva 36)', url: 'https://skatteverket.se/download/18.1522bf3f19aea8075ba55c/1766385913260/teknisk-beskrivning-skv-433-2026-utgava-36.pdf' },
+  { title: 'Skatteverket — Bilaga 3, exempel till SKV 433 (2026)', url: 'https://www.skatteverket.se/download/18.1522bf3f19aea8075ba55f/1765284831853/bilaga-3-exempel-till-skv-433-2026.pdf' },
+  { title: 'Skatteverket — Belopp och procent 2026 (prisbasbelopp 59 200 kr, skiktgräns 643 000 kr, arbetsgivaravgifter)', url: 'https://www.skatteverket.se/privat/skatter/beloppochprocent/2026.4.1522bf3f19aea8075ba89.html' },
+  { title: 'Skatteverket — Skattetabeller 2026 (tabell 29–42)', url: 'https://www.skatteverket.se/foretag/arbetsgivare/arbetsgivaravgifterochskatteavdrag/skattetabeller' },
+]
+
+/** Sweden 2026, tables in öre; coefficients exactly as in SKV 433 (2026). */
+const SE_2026 = {
+  currency: 'SEK',
+  prisbasbelopp: 5_920_000,
+  inkomstbasbelopp: 8_340_000,
+  /** monthly table brackets: 100 kr steps up to 20 000 kr, 200 kr steps up to 80 000 kr, then a percentage */
+  tableStep1Max: 2_000_000,
+  tableStepMax: 8_000_000,
+  stateThreshold: 64_300_000,
+  stateMinExcess: 20_000,
+  stateRateBp: 2000,
+  feesBp: 116,
+  pensionRateBp: 700,
+  pensionCapIbbPermille: 8070,
+  earnedReductionFloor: 4_000_000,
+  earnedReductionRateBp: 75,
+  earnedReductionMax: 150_000,
+  publicServiceRateBp: 100,
+  publicServiceMax: 118_400,
+  defaultTable: 32,
+  minTable: 29,
+  maxTable: 42,
+  employerBp: 3142,
+}
+
+const SE_LIMITS = [
+  'Колонка 1 податкової таблиці: зарплата, вік до 66 років на 1 січня 2026, податкове резидентство у Швеції.',
+  'До 80 000 kr на місяць результат дорівнює офіційній таблиці; вище — відсоток таблиці, обчислений за тією ж формулою SKV 433.',
+  'Вкажіть номер таблиці зі своєї A-skattsedel: він уже містить комунальний і регіональний податок, begravningsavgift і kyrkoavgift.',
+  'Разові виплати (engångsbelopp), відпускні, sjuklön і jämkning не враховуються.',
+]
 
 export const TAX_RULES: TaxRuleDef[] = [
   {
@@ -204,6 +244,37 @@ export const TAX_RULES: TaxRuleDef[] = [
     sources: [
       { title: 'Дебет-Кредит — оподаткування виплат у 2026 році (ПДФО 18%, ВЗ 5%, ЄСВ 22%)', url: 'https://news.dtkt.ua/labor/compensation/106132-usi-podatki-na-zarplatu-u-2026-roci-pravila-rozraxunku-pdfo-vz-ta-jesv-na-praktichnix-prikladax-vid-redakciyi' },
     ],
+    lastVerified: '2026-12-04',
+  },
+  {
+    country: 'SE',
+    contract: 'employment',
+    taxYear: 2026,
+    effectiveFrom: '2026-01-01',
+    effectiveTo: '2026-03-31',
+    version: 'SE-EMP-2026.1',
+    status: 'full',
+    calculator: 'se_employment',
+    parameters: { ...SE_2026 },
+    limitations: SE_LIMITS,
+    sources: SE_SOURCES,
+    sourcePublished: '2025-12-09',
+    lastVerified: '2026-12-04',
+  },
+  {
+    country: 'SE',
+    contract: 'employment',
+    taxYear: 2026,
+    effectiveFrom: '2026-04-01',
+    effectiveTo: '2026-12-31',
+    version: 'SE-EMP-2026.2',
+    status: 'full',
+    calculator: 'se_employment',
+    // from 1 April 2026: reduced employer contributions for people born 2003–2007, on pay up to 25 000 kr a month
+    parameters: { ...SE_2026, youthEmployerBp: 2081, youthEmployerCap: 2_500_000 },
+    limitations: SE_LIMITS,
+    sources: SE_SOURCES,
+    sourcePublished: '2025-12-09',
     lastVerified: '2026-12-04',
   },
 ]

@@ -171,6 +171,30 @@ await page.getByText('Збережені розрахунки').first().waitFor(
 const histCount = await page.getByText(/PL-UOP-2026\.1 · PL\/employment/).count()
 out(`${histCount ? 'ok' : 'FAIL'} - payment history shows saved calculations with the rule version`)
 
+// Sweden: table number, full support, official table result
+await page.goto(BASE + '/settings')
+{
+  const tf = page.locator('form').filter({ has: page.getByRole('combobox', { name: 'Країна роботи' }) })
+  await tf.getByRole('combobox', { name: 'Країна роботи' }).click()
+  await page.getByRole('textbox', { name: 'Країна роботи: пошук' }).fill('Швец')
+  await page.keyboard.press('Enter')
+  const seCur = await tf.getByRole('combobox', { name: 'Валюта розрахунку' }).innerText()
+  out(`${seCur.includes('SEK') ? 'ok' : 'FAIL'} - Sweden selects SEK`)
+  await tf.getByLabel('Тип договору').selectOption('employment')
+  await tf.getByLabel('Податкова таблиця (skattetabell)').selectOption('32')
+  await page.getByText('SE-EMP-2026.2').first().waitFor()
+  out('ok - Sweden / anställning: fully supported, rule SE-EMP-2026.2')
+  await tf.getByRole('button', { name: 'Зберегти', exact: true }).click()
+  await page.getByText('Податкові налаштування збережено').waitFor()
+  await page.goto(BASE + '/salary')
+  const c = page.locator('div.shadow-card').filter({ has: page.getByRole('heading', { name: 'Податковий калькулятор' }) })
+  await c.getByRole('radio', { name: 'Брутто → нетто' }).click()
+  await c.getByLabel('Період').selectOption('monthly')
+  await c.getByLabel('Сума брутто').fill('30000')
+  await c.getByText(/24[\s  ]297/).first().waitFor()
+  out('ok - calculator: 30 000 kr, table 32 -> 24 297 kr net (Skatteverket table: 5 703 kr)')
+}
+
 // mobile: country selector
 await page.setViewportSize({ width: 390, height: 844 })
 await page.goto(BASE + '/settings')

@@ -18,6 +18,7 @@ function paramsKey(p: Record<string, unknown> | undefined): string {
   return Object.keys(x)
     .filter((k) => x[k])
     .sort()
+    .map((k) => (x[k] === true ? k : `${k}=${String(x[k])}`))
     .join(',')
 }
 

@@ -48,7 +48,7 @@ function TaxSettingsForm({ settings }: { settings: UserSettings }) {
   const [contract, setContract] = useState(settings.contract_type)
   const [year, setYear] = useState(settings.tax_year ? String(settings.tax_year) : 'auto')
   const [mode, setMode] = useState(settings.calc_mode)
-  const [params, setParams] = useState<Record<string, boolean | undefined>>(settings.tax_params ?? {})
+  const [params, setParams] = useState<Record<string, boolean | number | undefined>>(settings.tax_params ?? {})
   const [manualPct, setManualPct] = useState(String(Number(settings.tax_percentage)))
   const [saving, setSaving] = useState(false)
 
@@ -169,15 +169,31 @@ function TaxSettingsForm({ settings }: { settings: UserSettings }) {
         {paramDefs.length > 0 && (
           <fieldset className="grid gap-3 rounded-md border border-line px-4 py-3.5">
             <legend className="px-1 text-[13px] font-medium text-muted">Персональні параметри</legend>
-            {paramDefs.map((d) => (
-              <Checkbox
-                key={d.key}
-                label={d.label}
-                hint={d.hint}
-                checked={!!params[d.key]}
-                onChange={(e) => setParams((p) => ({ ...p, [d.key]: e.target.checked }))}
-              />
-            ))}
+            {paramDefs.map((d) =>
+              d.choices ? (
+                <Select
+                  key={d.key}
+                  label={d.label}
+                  hint={d.hint}
+                  value={String(params[d.key] ?? d.choices.fallback)}
+                  onChange={(e) => setParams((p) => ({ ...p, [d.key]: Number(e.target.value) }))}
+                >
+                  {Array.from({ length: d.choices.max - d.choices.min + 1 }, (_, i) => d.choices!.min + i).map((v) => (
+                    <option key={v} value={v}>
+                      Таблиця {v}
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <Checkbox
+                  key={d.key}
+                  label={d.label}
+                  hint={d.hint}
+                  checked={!!params[d.key]}
+                  onChange={(e) => setParams((p) => ({ ...p, [d.key]: e.target.checked }))}
+                />
+              ),
+            )}
           </fieldset>
         )}
 

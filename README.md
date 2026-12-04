@@ -27,7 +27,7 @@ used only for the theme preference.
 * **All currencies used in those countries** (ISO 4217), formatted with `Intl` and the right number of minor units. Bulgaria uses EUR from 1 January 2026; BGN stays only for historical periods.
 * **Tax engine** (`src/lib/tax`): versioned rules with official sources and a verification date, stored in `tax_rules`. Each calculation shows income tax, social, health, other contributions, total and net; employer contributions are shown separately and never deducted.
 * Support status per country / contract / year: **Повністю підтримується**, **Частково** (with listed limitations) or **Не підтримується** (then only a manual % estimate, clearly labelled).
-  * Full: Poland 2026 (umowa o pracę, umowa zlecenie, umowa o dzieło), Ukraine 2026 (трудовий договір, ЦПХ).
+  * Full: Poland 2026 (umowa o pracę, umowa zlecenie, umowa o dzieło), Ukraine 2026 (трудовий договір, ЦПХ), Sweden 2026 (anställning: Skatteverket tax tables 29–42, column 1; matches the official tables up to 80 000 kr/month).
   * Partial: United Kingdom PAYE 2026/27 (monthly, non-cumulative, standard code).
   * Everything else, and any case where tax residence differs from the work country: not supported, manual estimate only. No rule is invented.
 * Closed periods keep their calculation, rule version and currency; every saved calculation is appended to `tax_calculations` (no updates or deletes).

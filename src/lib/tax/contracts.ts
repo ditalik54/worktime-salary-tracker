@@ -27,6 +27,10 @@ const BY_COUNTRY: Record<string, ContractDef[]> = {
     { code: 'civil', label: 'Цивільно-правовий договір (ЦПХ)' },
     { code: 'fop', label: 'ФОП' },
   ],
+  SE: [
+    { code: 'employment', label: 'Anställning (найм, A-skatt)' },
+    { code: 'self_employed', label: 'Enskild firma (F-skatt)' },
+  ],
   DE: [
     { code: 'employment', label: 'Arbeitsvertrag (найм)' },
     { code: 'self_employed', label: 'Selbstständig' },

@@ -32,7 +32,7 @@ export interface UserSettings {
 
 export type PayBasis = 'hourly' | 'monthly'
 export type TaxStatus = 'manual' | 'full' | 'partial' | 'unsupported' | 'stale'
-export type TaxParamsJson = Record<string, boolean | undefined>
+export type TaxParamsJson = Record<string, boolean | number | undefined>
 
 /** Stored on pay_periods.tax_breakdown and tax_calculations.breakdown (amounts in currency units). */
 export interface StoredBreakdown {

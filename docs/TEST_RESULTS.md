@@ -1,5 +1,18 @@
 # Test results
 
+## Sweden (executed 4 December 2026)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` (unit + UI) | **128 passed**, 14 files |
+| `npm run test:db` | **89 checks passed** |
+| `npm run test:integration` | **16 passed** |
+| `tests/e2e/e2e.mjs` | **27 steps passed**, incl. Sweden settings and calculator |
+
+`src/lib/tax/sweden.test.ts` compares the engine with 30 rows of Skatteverket's 2026 monthly
+tables 29, 32 and 36 (column 1), the first percentage row above 80 000 kr of each, and the three
+worked examples in SKV 433 bilaga 3 (every intermediate value). All match exactly.
+
 ## Countries, currencies and taxes (executed 4 December 2026, Linux, Node 22)
 
 | Check | Result |

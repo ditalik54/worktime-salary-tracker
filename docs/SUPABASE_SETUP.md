@@ -23,10 +23,11 @@ Pick **one** of the two ways.
    1. `20261203000001_initial_schema.sql`
    2. `20261204000001_countries_currencies_tax.sql` (countries, currencies, tax rules, calculation history, new settings and pay-period columns)
    3. `20261204000002_reference_data.sql` (the 50 countries, currencies and verified tax rules; safe to re-run)
+   4. `20261204000003_reference_data_sweden.sql` (adds the Swedish 2026 rules; safe to re-run)
 
    The tax migrations only add tables and columns; existing rows are kept.
    After changing `src/lib/geo` or `src/lib/tax/rules.ts`, regenerate the seed with
-   `node scripts/gen-reference-seed.mjs` and add it as a **new** migration. A published
+   `node scripts/gen-reference-seed.mjs supabase/migrations/<new timestamp>_reference_data.sql` (always a **new** migration file). A published
    rule version is never edited: add a new version instead.
 3. Dashboard → **Table Editor**: you should see `profiles`, `user_settings`,
    `work_objects`, `work_entries`, `pay_periods`, `salary_payments`, each marked

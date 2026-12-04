@@ -47,7 +47,7 @@ const MANUAL_SNAPSHOT: TaxSnapshot = {
 
 function canonical(params: TaxParamsJson | undefined): string {
   const p = params ?? {}
-  return JSON.stringify(Object.keys(p).filter((k) => p[k]).sort())
+  return JSON.stringify(Object.keys(p).filter((k) => p[k]).sort().map((k) => [k, p[k]]))
 }
 
 function taxSnapshotDiffers(s: StoredPeriodLike, t: TaxSnapshot): boolean {
