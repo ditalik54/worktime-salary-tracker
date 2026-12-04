@@ -104,7 +104,7 @@ function StatisticsContent() {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Години цього місяця" value={formatHoursH(head.thisMonth)} tone="accent" hint={diff === 0 ? 'як минулого місяця' : `${diff > 0 ? '+' : '−'}${formatHoursH(Math.abs(diff))} до минулого`} />
+        <StatCard label="Години цього місяця" value={formatHoursH(head.thisMonth)} tone="info" hint={diff === 0 ? 'як минулого місяця' : `${diff > 0 ? '+' : '−'}${formatHoursH(Math.abs(diff))} до минулого`} />
         <StatCard label="Години минулого місяця" value={formatHoursH(head.lastMonth)} />
         <StatCard label="Години за весь час" value={formatHoursH(head.all.hoursH)} />
         <StatCard label="Заробіток за весь час" value={formatCents(head.all.netCents, currency)} hint={`брутто ${formatCents(head.all.grossCents, currency)}`} tone="success" />

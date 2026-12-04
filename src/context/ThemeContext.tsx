@@ -40,7 +40,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.classList.toggle('light', resolved === 'light')
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'light' ? '#f6f7fb' : '#0b0d12')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'light' ? '#f3f5f3' : '#0e1311')
   }, [resolved])
 
   const setTheme = useCallback((t: ThemePref) => {

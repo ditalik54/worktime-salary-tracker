@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { AuthLayout } from './AuthLayout'
-import { Input } from '../../components/ui/Field'
+import { Input, PasswordInput } from '../../components/ui/Field'
 import { Button } from '../../components/ui/Button'
 import { useAuth } from '../../context/AuthContext'
 
@@ -45,7 +45,7 @@ export default function Login() {
     >
       <form onSubmit={submit} className="grid gap-4">
         <Input label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Input label="Пароль" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordInput label="Пароль" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         {error && (
           <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
             {error}

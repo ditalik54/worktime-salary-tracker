@@ -1,10 +1,10 @@
-import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { forwardRef, useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { ChevronDown, Eye, EyeOff } from 'lucide-react'
 import { cn } from './cn'
 
 const control =
-  'w-full rounded-[10px] border bg-surface-2 px-3 text-[15px] text-fg placeholder:text-faint transition-colors outline-none sm:text-sm ' +
-  'border-line-strong hover:border-[color:var(--faint)] focus:border-accent focus:ring-3 focus:ring-accent-soft disabled:opacity-60'
+  'w-full rounded-md border bg-surface-2 px-3 text-[15px] text-fg placeholder:text-faint transition-colors outline-none sm:text-sm ' +
+  'border-line-strong hover:border-[color:var(--faint)] focus:border-accent focus:ring-2 focus:ring-accent-soft disabled:opacity-60'
 
 interface FieldShellProps {
   label?: string
@@ -64,6 +64,52 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           {...rest}
         />
         {suffix && <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-faint">{suffix}</span>}
+      </div>
+    </FieldShell>
+  )
+})
+
+type PasswordInputProps = Omit<InputProps, 'type' | 'suffix'>
+
+/**
+ * Password field with a show/hide toggle. It stays a native input, so paste, copy,
+ * keyboard shortcuts, autofill and password managers all keep working.
+ */
+export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(function PasswordInput(
+  { label, hint, error, className, containerClassName, id, required, placeholder, ...rest },
+  ref,
+) {
+  const auto = useId()
+  const fid = id ?? auto
+  const [visible, setVisible] = useState(false)
+  return (
+    <FieldShell label={label} hint={hint} error={error} id={fid} className={containerClassName} required={required}>
+      <div className="relative">
+        <input
+          ref={ref}
+          id={fid}
+          type={visible ? 'text' : 'password'}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${fid}-err` : undefined}
+          required={required}
+          placeholder={placeholder ?? ' '}
+          spellCheck={false}
+          autoCapitalize="none"
+          autoCorrect="off"
+          className={cn(control, 'h-10 pr-11', !visible && 'pw-masked', error && 'border-danger focus:border-danger focus:ring-danger-soft', className)}
+          {...rest}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-r-md text-faint hover:text-fg focus-visible:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          aria-label={visible ? 'Сховати пароль' : 'Показати пароль'}
+          aria-pressed={visible}
+          aria-controls={fid}
+          title={visible ? 'Сховати пароль' : 'Показати пароль'}
+        >
+          {visible ? <EyeOff className="size-[17px]" /> : <Eye className="size-[17px]" />}
+        </button>
       </div>
     </FieldShell>
   )

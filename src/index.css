@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
+@import '@fontsource/great-vibes/latin-400.css';
 
 @custom-variant light (&:where(.light, .light *));
 
@@ -23,62 +24,82 @@
   --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-gold: var(--gold);
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
 }
 
+@theme {
+  --font-script: 'Great Vibes', 'Snell Roundhand', cursive;
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius: 4px;
+  --radius-md: 5px;
+  --radius-lg: 5px;
+  --radius-xl: 6px;
+  --radius-2xl: 8px;
+}
+
 :root {
   color-scheme: dark;
-  --bg: #0b0d12;
-  --surface: #141821;
-  --surface-2: #1b2230;
-  --surface-3: #232b3b;
-  --line: rgb(255 255 255 / 0.07);
-  --line-strong: rgb(255 255 255 / 0.13);
-  --fg: #f5f6fa;
-  --muted: #9299a8;
-  --faint: #636b7b;
-  --accent: #8b7cff;
-  --accent-fg: #ffffff;
-  --accent-soft: rgb(139 124 255 / 0.14);
-  --success: #36c98f;
-  --success-soft: rgb(54 201 143 / 0.13);
-  --warning: #f2b75c;
-  --warning-soft: rgb(242 183 92 / 0.14);
-  --danger: #f26d6d;
-  --danger-soft: rgb(242 109 109 / 0.13);
-  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 1px 2px rgb(0 0 0 / 0.3);
-  --shadow-pop: 0 16px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
-  --chart-grid: rgb(255 255 255 / 0.06);
-  --series-1: #8b7cff;
-  --series-2: #00a888;
+  --bg: #0e1311;
+  --surface: #141a17;
+  --surface-2: #19211d;
+  --surface-3: #212b26;
+  --line: rgb(214 230 220 / 0.08);
+  --line-strong: rgb(214 230 220 / 0.15);
+  --fg: #ecf1ed;
+  --muted: #a2ada6;
+  --faint: #727d76;
+  --accent: #3ea676;
+  --accent-fg: #06130d;
+  --accent-soft: rgb(62 166 118 / 0.14);
+  --success: #62c492;
+  --success-soft: rgb(98 196 146 / 0.13);
+  --info: #86a9c6;
+  --info-soft: rgb(134 169 198 / 0.13);
+  --gold: #cbb074;
+  --warning: #d8a64a;
+  --warning-soft: rgb(216 166 74 / 0.13);
+  --danger: #e06c60;
+  --danger-soft: rgb(224 108 96 / 0.13);
+  --shadow-card: none;
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(214 230 220 / 0.08);
+  --chart-grid: rgb(214 230 220 / 0.07);
+  --series-1: #3ea676;
+  --series-2: #6f97b8;
 }
 
 .light {
   color-scheme: light;
-  --bg: #f6f7fb;
+  --bg: #f3f5f3;
   --surface: #ffffff;
-  --surface-2: #f1f3f8;
-  --surface-3: #e7eaf2;
-  --line: rgb(15 23 42 / 0.08);
-  --line-strong: rgb(15 23 42 / 0.15);
-  --fg: #12151c;
-  --muted: #5d6577;
-  --faint: #8a91a1;
-  --accent: #6d5cf0;
+  --surface-2: #f8faf8;
+  --surface-3: #ebefec;
+  --line: #dde3df;
+  --line-strong: #c8d1cb;
+  --fg: #202923;
+  --muted: #59645d;
+  --faint: #78827b;
+  --accent: #23845a;
   --accent-fg: #ffffff;
-  --accent-soft: rgb(109 92 240 / 0.1);
-  --success: #17a571;
-  --success-soft: rgb(23 165 113 / 0.1);
-  --warning: #c98a1c;
-  --warning-soft: rgb(201 138 28 / 0.12);
-  --danger: #d94848;
-  --danger-soft: rgb(217 72 72 / 0.1);
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 1px 3px rgb(15 23 42 / 0.04);
-  --shadow-pop: 0 16px 48px rgb(15 23 42 / 0.16), 0 0 0 1px rgb(15 23 42 / 0.06);
-  --chart-grid: rgb(15 23 42 / 0.07);
-  --series-1: #6d5cf0;
-  --series-2: #009a7c;
+  --accent-soft: rgb(35 132 90 / 0.09);
+  --success: #23845a;
+  --success-soft: rgb(184 227 200 / 0.55);
+  --info: #557c9b;
+  --info-soft: #dce8f0;
+  --gold: #a88845;
+  --warning: #a8701a;
+  --warning-soft: rgb(214 160 60 / 0.15);
+  --danger: #b8433a;
+  --danger-soft: rgb(184 67 58 / 0.09);
+  --shadow-card: 0 1px 2px rgb(32 41 35 / 0.04);
+  --shadow-pop: 0 12px 32px rgb(32 41 35 / 0.14), 0 0 0 1px rgb(32 41 35 / 0.06);
+  --chart-grid: #e6ebe7;
+  --series-1: #23845a;
+  --series-2: #557c9b;
 }
 
 html,
@@ -90,6 +111,7 @@ body,
 body {
   @apply bg-bg font-sans text-fg antialiased;
   font-feature-settings: 'cv11', 'ss01';
+  letter-spacing: -0.003em;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -121,3 +143,10 @@ input[type='date']::-webkit-calendar-picker-indicator {
 }
 
 .recharts-wrapper:focus, .recharts-surface:focus, .recharts-sector:focus { outline: none; }
+
+/* Smaller, proportional masking dots in password fields (height unchanged). */
+input.pw-masked:not(:placeholder-shown) {
+  font-family: Verdana, 'Inter Variable', sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+}

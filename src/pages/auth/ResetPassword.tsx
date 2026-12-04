@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AuthLayout } from './AuthLayout'
-import { Input } from '../../components/ui/Field'
+import { PasswordInput } from '../../components/ui/Field'
 import { Button } from '../../components/ui/Button'
 import { Spinner } from '../../components/ui/Feedback'
 import { useAuth } from '../../context/AuthContext'
@@ -47,8 +47,8 @@ export default function ResetPassword() {
   return (
     <AuthLayout title="Новий пароль" subtitle={user.email}>
       <form onSubmit={submit} className="grid gap-4">
-        <Input label="Новий пароль" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
-        <Input label="Повторіть пароль" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+        <PasswordInput label="Новий пароль" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        <PasswordInput label="Повторіть пароль" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
         {error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
         <Button type="submit" size="lg" loading={busy} className="w-full">
           Зберегти пароль

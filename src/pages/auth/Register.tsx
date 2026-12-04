@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { MailCheck } from 'lucide-react'
 import { AuthLayout } from './AuthLayout'
-import { Input } from '../../components/ui/Field'
+import { Input, PasswordInput } from '../../components/ui/Field'
 import { Button } from '../../components/ui/Button'
 import { useAuth } from '../../context/AuthContext'
 
@@ -64,8 +64,8 @@ export default function Register() {
       <form onSubmit={submit} className="grid gap-4">
         <Input label="Ім'я" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
         <Input label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Input label="Пароль" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} hint="Мінімум 8 символів" />
-        <Input label="Повторіть пароль" type="password" autoComplete="new-password" required value={password2} onChange={(e) => setPassword2(e.target.value)} />
+        <PasswordInput label="Пароль" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} hint="Мінімум 8 символів" />
+        <PasswordInput label="Повторіть пароль" autoComplete="new-password" required value={password2} onChange={(e) => setPassword2(e.target.value)} />
         {error && (
           <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
             {error}

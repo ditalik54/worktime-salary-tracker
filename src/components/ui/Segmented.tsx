@@ -10,7 +10,7 @@ interface SegmentedProps<T extends string> {
 
 export function Segmented<T extends string>({ value, onChange, options, className, ariaLabel }: SegmentedProps<T>) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn('inline-flex rounded-[10px] border border-line bg-surface-2 p-0.5', className)}>
+    <div role="radiogroup" aria-label={ariaLabel} className={cn('inline-flex rounded-md border border-line bg-surface-2 p-0.5', className)}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -18,8 +18,8 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'h-8 flex-1 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap transition-colors',
-            value === o.value ? 'bg-surface text-fg shadow-card' : 'text-muted hover:text-fg',
+            'h-8 flex-1 rounded-sm px-3 text-[13px] font-medium whitespace-nowrap transition-colors',
+            value === o.value ? 'bg-surface text-fg shadow-[0_0_0_1px_var(--line-strong)]' : 'text-muted hover:text-fg',
           )}
         >
           {o.label}

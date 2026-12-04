@@ -6,17 +6,17 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success'
 type Size = 'sm' | 'md' | 'lg' | 'icon'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-accent text-accent-fg hover:brightness-110 active:brightness-95 shadow-[0_1px_0_rgb(255_255_255/0.15)_inset]',
-  secondary: 'bg-surface-2 text-fg border border-line-strong hover:bg-surface-3',
+  primary: 'bg-accent text-accent-fg hover:brightness-[1.08] active:brightness-95',
+  secondary: 'bg-surface text-fg border border-line-strong hover:bg-surface-2',
   ghost: 'text-muted hover:text-fg hover:bg-surface-2',
   danger: 'bg-danger text-white hover:brightness-110',
-  success: 'bg-success text-[#06140e] hover:brightness-110',
+  success: 'bg-success text-accent-fg hover:brightness-[1.08]',
 }
 const sizes: Record<Size, string> = {
-  sm: 'h-8 px-3 text-[13px] gap-1.5 rounded-lg',
-  md: 'h-10 px-4 text-sm gap-2 rounded-[10px]',
-  lg: 'h-12 px-5 text-[15px] gap-2 rounded-xl',
-  icon: 'size-9 rounded-lg',
+  sm: 'h-8 px-3 text-[13px] gap-1.5 rounded-md',
+  md: 'h-10 px-4 text-sm gap-2 rounded-md',
+  lg: 'h-11 px-5 text-[15px] gap-2 rounded-md',
+  icon: 'size-9 rounded-md',
 }
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

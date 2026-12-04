@@ -92,7 +92,7 @@ function ObjectDetailsContent() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Всього годин" value={formatHoursH(totals.hoursH)} tone="accent" />
+        <StatCard label="Всього годин" value={formatHoursH(totals.hoursH)} tone="info" />
         <StatCard label="Записів" value={list.length} />
         <StatCard label="Брутто" value={formatCents(totals.grossCents, currency)} />
         <StatCard label="Нетто" value={formatCents(totals.netCents, currency)} tone="success" />

@@ -9,7 +9,7 @@ import { PageState } from '../components/PageState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { Input, Select } from '../components/ui/Field'
+import { Input, PasswordInput, Select } from '../components/ui/Field'
 import { cn } from '../components/ui/cn'
 import { parseMoney, parsePercent } from '../lib/validation'
 import { SUPPORTED_CURRENCIES, formatPeriod, formatDate } from '../lib/format'
@@ -263,8 +263,8 @@ function AccountSettings() {
         }}
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="Новий пароль" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} error={err} />
-          <Input label="Повторіть пароль" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+          <PasswordInput label="Новий пароль" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} error={err} />
+          <PasswordInput label="Повторіть пароль" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="secondary" loading={saving} icon={<KeyRound className="size-4" />} disabled={!pw}>

@@ -93,11 +93,11 @@ function DashboardContent() {
       )}
 
       <section aria-label="Показники поточного періоду" className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        <StatCard label="Години" value={formatHoursH(money.hoursH)} hint="у поточному періоді" icon={<Clock />} tone="accent" />
+        <StatCard label="Години" value={formatHoursH(money.hoursH)} hint="у поточному періоді" icon={<Clock />} tone="info" />
         <StatCard label="Брутто" value={formatCents(money.grossCents, currency)} hint="розрахунково" icon={<Coins />} tone="accent" />
         <StatCard label="Податок" value={formatCents(money.taxCents, currency)} hint={cur.stored ? `${Number(cur.stored.tax_percentage_snapshot)}%` : undefined} icon={<Landmark />} tone="warning" />
         <StatCard label="Нетто" value={formatCents(money.netCents, currency)} hint="на руки" icon={<Wallet />} tone="success" />
-        <StatCard label="Робочі дні" value={workDays} hint="у поточному періоді" icon={<CalendarDays />} />
+        <StatCard label="Робочі дні" value={workDays} hint="у поточному періоді" icon={<CalendarDays />} tone="info" />
         <StatCard label="Об'єкти" value={activeObjects} hint={`активних · всього ${objects.length}`} icon={<Building2 />} />
       </section>
 
@@ -114,8 +114,8 @@ function DashboardContent() {
           {next ? (
             <div className="p-5 pt-4">
               <div className="flex items-center gap-3">
-                <div className="grid size-11 place-items-center rounded-xl bg-accent-soft text-accent">
-                  <CalendarClock className="size-5" />
+                <div className="grid size-10 place-items-center rounded-md border border-line text-gold">
+                  <CalendarClock className="size-[18px]" />
                 </div>
                 <div>
                   <p className="text-lg font-semibold tracking-tight">{formatDate(next.period.payment_date)}</p>

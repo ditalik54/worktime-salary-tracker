@@ -54,8 +54,8 @@ export function AppLayout() {
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
     cn(
-      'group flex h-9 items-center gap-3 rounded-[10px] px-2.5 text-[14px] font-medium transition-colors',
-      isActive ? 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)]' : 'text-muted hover:bg-surface-2/60 hover:text-fg',
+      'group flex h-9 items-center gap-3 rounded-md px-2.5 text-[14px] font-medium transition-colors',
+      isActive ? 'bg-surface-2 text-fg shadow-[inset_2px_0_0_var(--accent)]' : 'text-muted hover:bg-surface-2/60 hover:text-fg',
     )
 
   const bottom = [NAV[0], NAV[1], NAV[5]]
@@ -64,8 +64,8 @@ export function AppLayout() {
     <QuickAddContext.Provider value={quickAdd}>
       <div className="min-h-dvh md:pl-[72px] lg:pl-64">
         {/* Desktop / tablet sidebar */}
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-[72px] flex-col border-r border-line bg-surface/60 px-3 py-4 backdrop-blur md:flex lg:w-64">
-          <div className="px-1.5 pb-5">
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-[72px] flex-col border-r border-line bg-surface px-3 py-4 md:flex lg:w-64">
+          <div className="px-1.5 pt-1 pb-6">
             <div className="lg:hidden">
               <Logo compact />
             </div>
@@ -84,24 +84,24 @@ export function AppLayout() {
               </NavLink>
             ))}
           </nav>
-          <div className="mt-4 flex items-center gap-3 rounded-xl border border-line bg-surface-2/50 p-2">
-            <div className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent">{initials}</div>
+          <div className="mt-4 flex items-center gap-3 rounded-md border border-line p-2">
+            <div className="grid size-8 shrink-0 place-items-center rounded-full border border-line-strong text-[11px] font-semibold text-muted">{initials}</div>
             <div className="hidden min-w-0 flex-1 lg:block">
               <p className="truncate text-[13px] font-medium">{name}</p>
               {profile?.full_name && <p className="truncate text-[11px] text-faint">{user?.email}</p>}
             </div>
-            <button onClick={logout} className="hidden rounded-lg p-1.5 text-muted hover:bg-surface-3 hover:text-fg lg:block" aria-label="Вийти" title="Вийти">
+            <button onClick={logout} className="hidden rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-fg lg:block" aria-label="Вийти" title="Вийти">
               <LogOut className="size-4" />
             </button>
           </div>
         </aside>
 
         {/* Mobile top bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-bg/85 px-4 backdrop-blur-md md:hidden">
-          <Logo />
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-bg/95 px-4 backdrop-blur-sm md:hidden">
+          <Logo className="text-[28px]" />
           <button
             onClick={() => setMenuOpen(true)}
-            className="-mr-2 grid size-10 place-items-center rounded-lg text-muted hover:text-fg"
+            className="-mr-2 grid size-10 place-items-center rounded-md text-muted hover:text-fg"
             aria-label="Відкрити меню"
             aria-expanded={menuOpen}
           >
@@ -109,14 +109,14 @@ export function AppLayout() {
           </button>
         </header>
 
-        <main className="mx-auto w-full max-w-[1240px] px-4 pt-5 pb-28 sm:px-6 md:pt-8 md:pb-12 lg:px-10">
+        <main className="mx-auto w-full max-w-[1240px] px-4 pt-5 pb-28 min-[390px]:px-5 sm:px-6 md:pt-8 md:pb-12 lg:px-10">
           <Outlet />
         </main>
 
         {/* Mobile bottom navigation */}
         <nav
           aria-label="Навігація"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
         >
           {bottom.slice(0, 2).map((item) => (
             <BottomLink key={item.to} {...item} />
@@ -124,10 +124,10 @@ export function AppLayout() {
           <div className="grid place-items-center">
             <button
               onClick={() => openEntry()}
-              className="-mt-5 grid size-14 place-items-center rounded-2xl bg-accent text-accent-fg shadow-[0_8px_24px_-6px_var(--accent)]"
+              className="grid size-11 place-items-center rounded-lg bg-accent text-accent-fg"
               aria-label="Додати години"
             >
-              <Plus className="size-6" />
+              <Plus className="size-5" />
             </button>
           </div>
           <BottomLink {...bottom[2]} />
@@ -141,13 +141,13 @@ export function AppLayout() {
         {menuOpen && (
           <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Меню">
             <div className="animate-fade-in absolute inset-0 bg-black/60" onClick={() => setMenuOpen(false)} />
-            <div className="animate-pop-in absolute inset-x-0 bottom-0 rounded-t-2xl border-t border-line-strong bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="animate-pop-in absolute inset-x-0 bottom-0 rounded-t-xl border-t border-line-strong bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <div className="mb-3 flex items-center justify-between">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">{name}</p>
                   {profile?.full_name && <p className="truncate text-xs text-faint">{user?.email}</p>}
                 </div>
-                <button onClick={() => setMenuOpen(false)} className="grid size-10 place-items-center rounded-lg text-muted" aria-label="Закрити меню">
+                <button onClick={() => setMenuOpen(false)} className="grid size-10 place-items-center rounded-md text-muted" aria-label="Закрити меню">
                   <X className="size-5" />
                 </button>
               </div>
@@ -159,7 +159,7 @@ export function AppLayout() {
                     end={item.to === '/'}
                     className={({ isActive }) =>
                       cn(
-                        'flex h-14 items-center gap-3 rounded-xl border px-3 text-sm font-medium',
+                        'flex h-12 items-center gap-3 rounded-md border px-3 text-sm font-medium',
                         isActive ? 'border-accent/40 bg-accent-soft text-fg' : 'border-line bg-surface-2 text-muted',
                       )
                     }
@@ -168,7 +168,7 @@ export function AppLayout() {
                     {item.label}
                   </NavLink>
                 ))}
-                <button onClick={logout} className="flex h-14 items-center gap-3 rounded-xl border border-line bg-surface-2 px-3 text-sm font-medium text-danger">
+                <button onClick={logout} className="flex h-12 items-center gap-3 rounded-md border border-line bg-surface-2 px-3 text-sm font-medium text-danger">
                   <LogOut className="size-[18px]" />
                   Вийти
                 </button>

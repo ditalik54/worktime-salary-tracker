@@ -6,27 +6,28 @@ interface StatCardProps {
   value: ReactNode
   hint?: ReactNode
   icon?: ReactNode
-  tone?: 'accent' | 'success' | 'warning' | 'neutral' | 'danger'
+  tone?: 'accent' | 'success' | 'warning' | 'neutral' | 'danger' | 'info'
   className?: string
 }
 
 const tones = {
-  accent: 'text-accent bg-accent-soft',
-  success: 'text-success bg-success-soft',
-  warning: 'text-warning bg-warning-soft',
-  danger: 'text-danger bg-danger-soft',
-  neutral: 'text-muted bg-surface-3',
+  accent: 'text-accent',
+  success: 'text-success',
+  warning: 'text-warning',
+  danger: 'text-danger',
+  info: 'text-info',
+  neutral: 'text-faint',
 }
 
 export function StatCard({ label, value, hint, icon, tone = 'neutral', className }: StatCardProps) {
   return (
-    <div className={cn('rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5', className)}>
-      <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-[13px] font-medium text-muted">{label}</p>
-        {icon && <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg [&>svg]:size-[15px]', tones[tone])}>{icon}</span>}
+    <div className={cn('rounded-lg border border-line bg-surface px-4 py-3.5 shadow-card sm:px-5 sm:py-4', className)}>
+      <div className="flex items-center gap-1.5">
+        {icon && <span className={cn('shrink-0 [&>svg]:size-[14px]', tones[tone])}>{icon}</span>}
+        <p className="truncate text-[12px] font-medium tracking-[0.01em] text-muted uppercase">{label}</p>
       </div>
-      <p className="tabular mt-3 truncate text-xl font-semibold tracking-tight sm:text-[26px]">{value}</p>
-      {hint && <p className="mt-1 truncate text-xs text-faint">{hint}</p>}
+      <p className="tabular mt-2 truncate text-[19px] font-semibold tracking-[-0.01em] sm:text-[22px]">{value}</p>
+      {hint && <p className="mt-0.5 truncate text-xs text-faint">{hint}</p>}
     </div>
   )
 }

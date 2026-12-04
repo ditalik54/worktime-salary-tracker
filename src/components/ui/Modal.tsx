@@ -70,14 +70,14 @@ export function Modal({ open, onClose, title, description, children, footer, siz
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="animate-fade-in absolute inset-0 bg-black/60 backdrop-blur-[2px]" onClick={() => !busy && onClose()} aria-hidden />
+      <div className="animate-fade-in absolute inset-0 bg-black/55" onClick={() => !busy && onClose()} aria-hidden />
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          'animate-pop-in relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl border border-line-strong bg-surface shadow-pop sm:rounded-2xl',
+          'animate-pop-in relative flex max-h-[92dvh] w-full flex-col rounded-t-xl border border-line-strong bg-surface shadow-pop sm:rounded-[9px]',
           widths[size],
         )}
       >
