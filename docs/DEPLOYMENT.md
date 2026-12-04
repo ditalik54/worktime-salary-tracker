@@ -7,7 +7,7 @@ Two free options are prepared. Both serve the same static build; data always liv
 Address: `https://<github-login>.github.io/<repo>/`, e.g.
 `https://ditalik54.github.io/worktime-salary-tracker/`.
 
-1. Repository → **Settings → Pages** → *Build and deployment* → Source: **GitHub Actions**.
+1. The workflow pushes the built site to the `gh-pages` branch. Repository → **Settings → Pages** → Source: **Deploy from a branch** → `gh-pages` / `(root)` (often set automatically). On a phone, open the settings page with the browser's *Desktop site* mode.
 2. Repository → **Settings → Secrets and variables → Actions → Variables** → add
    `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (public values only).
 3. **Actions → Deploy to GitHub Pages → Run workflow** (it also runs on every push to `main`).
