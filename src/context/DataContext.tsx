@@ -3,7 +3,8 @@ import * as api from '../services/api'
 import { toAppError } from '../services/errors'
 import { useAuth } from './AuthContext'
 import { todayISO } from '../lib/dates'
-import { isPlanEmpty, planPayPeriodSync } from '../lib/payPeriodSync'
+import { isPlanEmpty, planPayPeriodSync, type TaxSnapshot } from '../lib/payPeriodSync'
+import { historyRow, manualHistoryRow, planTaxUpdates } from '../lib/taxSync'
 import type { PeriodRule } from '../lib/periods'
 import type { RateSource } from '../lib/stats'
 import type {
@@ -12,6 +13,7 @@ import type {
   Profile,
   SalaryPayment,
   SettingsInput,
+  TaxCalculationRow,
   UserSettings,
   WorkEntry,
   WorkEntryInput,
@@ -28,6 +30,7 @@ interface DataState {
   entries: WorkEntry[]
   periods: PayPeriod[]
   payments: SalaryPayment[]
+  taxCalcs: TaxCalculationRow[]
   rule: PeriodRule
   rateSource: RateSource
   currency: string
@@ -61,6 +64,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [entries, setEntries] = useState<WorkEntry[]>([])
   const [periods, setPeriods] = useState<PayPeriod[]>([])
   const [payments, setPayments] = useState<SalaryPayment[]>([])
+  const [taxCalcs, setTaxCalcs] = useState<TaxCalculationRow[]>([])
   const [today, setToday] = useState(() => todayISO())
   const syncing = useRef<Promise<void> | null>(null)
 
@@ -70,7 +74,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(id)
   }, [])
 
-  /** Create/finalize pay_periods rows, then reload them. */
+  /** Create/finalize pay_periods rows, recompute tax breakdowns, then reload them. */
   const syncPeriods = useCallback(async (s: UserSettings, ents: WorkEntry[], stored: PayPeriod[]) => {
     const plan = planPayPeriodSync(
       ents.map((e) => e.work_date),
@@ -80,14 +84,29 @@ export function DataProvider({ children }: { children: ReactNode }) {
         taxPercentage: s.tax_percentage,
         currency: s.currency,
         rule: { startDay: s.period_start_day, paymentDay: s.payment_day },
+        tax: taxSnapshotOf(s),
       },
       stored,
     )
-    if (isPlanEmpty(plan)) return stored
-    await api.applySyncPlan(plan)
-    const fresh = await api.listPeriods()
-    setPeriods(fresh)
-    return fresh
+    let current = stored
+    if (!isPlanEmpty(plan)) {
+      await api.applySyncPlan(plan)
+      current = await api.listPeriods()
+    }
+    const taxPlan = planTaxUpdates(current, new Date().toISOString())
+    if (taxPlan.length) {
+      await api.applyTaxPatches(taxPlan)
+      current = await api.listPeriods()
+    }
+    if (plan.finalize.length) {
+      // record the frozen calculation of every period that was just closed
+      await api.insertTaxHistory(current.filter((p) => plan.finalize.includes(p.id)).map((p) => snapshotRow(p, 'finalized')))
+    }
+    if (current !== stored) {
+      setPeriods(current)
+      if (taxPlan.length || plan.finalize.length) setTaxCalcs(await api.listTaxCalculations())
+    }
+    return current
   }, [])
 
   const runSync = useCallback(
@@ -116,13 +135,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setLoading(true)
     setError(null)
     try {
-      const [p, s, o, e, per, pay] = await Promise.all([
+      const [p, s, o, e, per, pay, calcs] = await Promise.all([
         api.getProfile(userId),
         api.getSettings(userId),
         api.listObjects(),
         api.listEntries(),
         api.listPeriods(),
         api.listPayments(),
+        api.listTaxCalculations(),
       ])
       setProfile(p)
       setSettings(s)
@@ -130,6 +150,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setEntries(e)
       setPeriods(per)
       setPayments(pay)
+      setTaxCalcs(calcs)
       await runSync(s, e, per)
     } catch (err) {
       setError(toAppError(err, 'Не вдалося завантажити дані').message)
@@ -172,6 +193,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       entries,
       periods,
       payments,
+      taxCalcs,
       rule,
       today,
       currency: settings?.currency ?? 'PLN',
@@ -204,7 +226,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       },
       async saveSettings(input) {
         if (!userId || !settings) return
-        const ruleChanged = input.period_start_day !== settings.period_start_day || input.payment_day !== settings.payment_day
+        const ruleChanged =
+          (input.period_start_day !== undefined && input.period_start_day !== settings.period_start_day) ||
+          (input.payment_day !== undefined && input.payment_day !== settings.payment_day)
         const s = await api.updateSettings(userId, input)
         if (ruleChanged) await api.deleteOpenUnpaidPeriods()
         setSettings(s)
@@ -219,6 +243,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
       async addPayment(input) {
         await api.createPayment(input)
         await refreshPaymentsAndPeriods()
+        // the payment history keeps the calculation that applied when the money was paid
+        const per = (await api.listPeriods()).find((p) => p.id === input.pay_period_id)
+        if (per) {
+          await api.insertTaxHistory([snapshotRow(per, 'payment')])
+          setTaxCalcs(await api.listTaxCalculations())
+        }
       },
       async editPayment(id, input) {
         await api.updatePayment(id, input)
@@ -230,16 +260,38 @@ export function DataProvider({ children }: { children: ReactNode }) {
       },
       async setFinalized(id, finalized) {
         await api.setPeriodFinalized(id, finalized)
-        setPeriods(await api.listPeriods())
+        const per = await api.listPeriods()
+        setPeriods(per)
+        const p = per.find((x) => x.id === id)
+        if (finalized && p) {
+          await api.insertTaxHistory([snapshotRow(p, 'finalized')])
+          setTaxCalcs(await api.listTaxCalculations())
+        }
       },
       async correctSnapshot(period, rate, tax) {
         await api.updatePeriodSnapshot(period, rate, tax)
         setPeriods(await api.listPeriods())
       },
     }
-  }, [loading, error, profile, settings, objects, entries, periods, payments, today, reload, refreshEntriesAndPeriods, refreshPaymentsAndPeriods, runSync, userId])
+  }, [loading, error, profile, settings, objects, entries, periods, payments, taxCalcs, today, reload, refreshEntriesAndPeriods, refreshPaymentsAndPeriods, runSync, userId])
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
+}
+
+function taxSnapshotOf(s: UserSettings): TaxSnapshot {
+  return {
+    work_country: s.work_country,
+    tax_residence: s.tax_residence,
+    contract_type: s.contract_type,
+    tax_year: s.tax_year,
+    tax_params: s.tax_params ?? {},
+    pay_basis: s.pay_basis,
+    monthly_salary_snapshot: Number(s.monthly_salary) || 0,
+  }
+}
+
+function snapshotRow(p: PayPeriod, reason: 'finalized' | 'payment') {
+  return p.tax_breakdown && p.tax_status !== 'stale' ? historyRow(p, p.tax_breakdown, reason) : manualHistoryRow(p, reason)
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

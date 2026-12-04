@@ -19,6 +19,38 @@ export interface UserSettings {
   currency: string
   payment_day: number
   period_start_day: number
+  work_country: string
+  tax_residence: string
+  contract_type: string
+  tax_year: number | null
+  tax_params: TaxParamsJson
+  currency_manual: boolean
+  pay_basis: PayBasis
+  monthly_salary: Numeric
+  calc_mode: 'gross' | 'net'
+}
+
+export type PayBasis = 'hourly' | 'monthly'
+export type TaxStatus = 'manual' | 'full' | 'partial' | 'unsupported' | 'stale'
+export type TaxParamsJson = Record<string, boolean | undefined>
+
+/** Stored on pay_periods.tax_breakdown and tax_calculations.breakdown (amounts in currency units). */
+export interface StoredBreakdown {
+  gross: number
+  status: 'full' | 'partial'
+  ruleVersion: string
+  taxYear: number
+  lines: Array<{ key: string; label: string; kind: string; amount: number }>
+  incomeTax: number
+  social: number
+  health: number
+  other: number
+  total: number
+  net: number
+  employer: number
+  limitations: string[]
+  /** year-to-date contribution of this period, minor units */
+  ytd: { grossCents: number; pensionBaseCents: number; taxBaseCents: number; exemptCents: number }
 }
 
 export interface WorkObject {
@@ -28,6 +60,7 @@ export interface WorkObject {
   address: string | null
   description: string | null
   status: ObjectStatus
+  hourly_rate?: Numeric | null
   created_at: string
 }
 
@@ -37,6 +70,7 @@ export interface WorkEntry {
   work_object_id: string
   work_date: string
   hours: Numeric
+  hourly_rate?: Numeric | null
   comment: string | null
   created_at: string
   updated_at: string
@@ -60,6 +94,43 @@ export interface PayPeriod {
   is_finalized: boolean
   finalized_at: string | null
   created_at: string
+  work_country: string | null
+  tax_residence: string | null
+  contract_type: string
+  tax_year: number | null
+  tax_params: TaxParamsJson
+  tax_rule_version: string | null
+  tax_status: TaxStatus
+  deductions_total: Numeric | null
+  tax_breakdown: StoredBreakdown | null
+  tax_calculated_at: string | null
+  pay_basis: PayBasis
+  monthly_salary_snapshot: Numeric
+}
+
+export interface TaxCalculationRow {
+  id: string
+  user_id: string
+  pay_period_id: string
+  calculated_at: string
+  reason: 'period' | 'finalized' | 'payment'
+  work_country: string
+  tax_residence: string
+  contract_type: string
+  currency: string
+  tax_year: number | null
+  rule_version: string | null
+  status: 'manual' | 'full' | 'partial' | 'unsupported'
+  params: TaxParamsJson
+  gross: Numeric
+  income_tax: Numeric
+  employee_social: Numeric
+  employee_health: Numeric
+  other_deductions: Numeric
+  total_deductions: Numeric
+  net: Numeric
+  employer_total: Numeric
+  breakdown: StoredBreakdown | Record<string, never>
 }
 
 export interface SalaryPayment {
@@ -74,12 +145,21 @@ export interface SalaryPayment {
 }
 
 export type WorkEntryInput = Pick<WorkEntry, 'work_object_id' | 'work_date' | 'comment'> & { hours: number }
-export type WorkObjectInput = Pick<WorkObject, 'name' | 'address' | 'description'>
+export type WorkObjectInput = Pick<WorkObject, 'name' | 'address' | 'description'> & { hourly_rate?: number | null }
 export type PaymentInput = Pick<SalaryPayment, 'pay_period_id' | 'payment_date' | 'payment_type' | 'comment'> & { amount: number }
-export type SettingsInput = {
+export type SettingsInput = Partial<{
   hourly_rate: number
   tax_percentage: number
   currency: string
   payment_day: number
   period_start_day: number
-}
+  work_country: string
+  tax_residence: string
+  contract_type: string
+  tax_year: number | null
+  tax_params: TaxParamsJson
+  currency_manual: boolean
+  pay_basis: PayBasis
+  monthly_salary: number
+  calc_mode: 'gross' | 'net'
+}>

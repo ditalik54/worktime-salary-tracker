@@ -1,26 +1,42 @@
 import { parseISO } from './dates'
 import { fromScaled, toScaled } from './money'
+import { minorUnits } from './geo'
 import type { Numeric } from '../types/db'
 
 const MONTHS_NOM = ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень']
 const MONTHS_SHORT = ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру']
 
-const CURRENCY_SYMBOL: Record<string, string> = { PLN: 'zł', EUR: '€', USD: '$', UAH: '₴', GBP: '£', CZK: 'Kč' }
+const formatters = new Map<string, Intl.NumberFormat>()
 
-export const SUPPORTED_CURRENCIES = ['PLN', 'EUR', 'USD', 'UAH', 'GBP', 'CZK']
-
-function group(intStr: string): string {
-  return intStr.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+function currencyFormatter(currency: string): Intl.NumberFormat {
+  let f = formatters.get(currency)
+  if (!f) {
+    const digits = minorUnits(currency)
+    try {
+      f = new Intl.NumberFormat('uk-UA', {
+        style: 'currency',
+        currency,
+        currencyDisplay: 'narrowSymbol',
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      })
+    } catch {
+      f = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    }
+    formatters.set(currency, f)
+  }
+  return f
 }
 
-/** Format integer cents: 123456 -> "1 234,56 zł" */
+/**
+ * Format integer cents (hundredths) with Intl.NumberFormat, using the ISO 4217
+ * minor units of the currency (e.g. ISK has none): 123456 PLN -> "1 234,56 zł".
+ */
 export function formatCents(cents: number, currency = 'PLN'): string {
   const neg = cents < 0
-  const abs = Math.abs(cents)
-  const int = group(String(Math.floor(abs / 100)))
-  const frac = String(abs % 100).padStart(2, '0')
-  const sym = CURRENCY_SYMBOL[currency] ?? currency
-  return `${neg ? '−' : ''}${int},${frac} ${sym}`
+  const text = currencyFormatter(currency).format(Math.abs(cents) / 100)
+  // narrow no-break spaces from Intl -> regular no-break space for consistent layout
+  return `${neg ? '−' : ''}${text.replace(/\u202f/g, '\u00a0')}`
 }
 
 export function formatMoney(value: Numeric, currency = 'PLN'): string {

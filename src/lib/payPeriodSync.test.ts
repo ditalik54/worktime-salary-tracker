@@ -31,7 +31,7 @@ describe('planPayPeriodSync', () => {
     ]
     const plan = planPayPeriodSync(['2027-01-15', '2027-02-15'], '2027-02-20', { ...settings, hourlyRate: 35, taxPercentage: 10 }, stored)
     expect(plan.finalize).toEqual([])
-    expect(plan.updateSnapshot).toEqual([{ id: 'cur', hourly_rate_snapshot: 35, tax_percentage_snapshot: 10, currency: 'PLN' }])
+    expect(plan.updateSnapshot).toMatchObject([{ id: 'cur', hourly_rate_snapshot: 35, tax_percentage_snapshot: 10, currency: 'PLN' }])
     expect(plan.inserts).toEqual([])
   })
 
@@ -49,5 +49,25 @@ describe('planPayPeriodSync', () => {
       ['2027-02-10', false],
       ['2027-04-10', false],
     ])
+  })
+})
+
+describe('planPayPeriodSync — tax snapshot', () => {
+  const rule = { startDay: 10, paymentDay: 25 }
+  const tax = { work_country: 'PL', tax_residence: 'PL', contract_type: 'employment', tax_year: null, tax_params: { pit2: true }, pay_basis: 'hourly' as const, monthly_salary_snapshot: 0 }
+  it('new periods get the tax settings; finalized periods are left alone', () => {
+    const stored = [
+      { id: 'old', period_start: '2026-04-10', period_end: '2026-05-09', hourly_rate_snapshot: 30, tax_percentage_snapshot: 0, currency: 'PLN', is_finalized: true, payment_date: '2026-05-25', contract_type: 'manual' },
+      { id: 'cur', period_start: '2026-05-10', period_end: '2026-06-09', hourly_rate_snapshot: 30, tax_percentage_snapshot: 0, currency: 'PLN', is_finalized: false, payment_date: '2026-06-25', contract_type: 'manual' },
+    ]
+    const plan = planPayPeriodSync(['2026-05-15', '2026-06-20'], '2026-05-20', { hourlyRate: 30, taxPercentage: 0, currency: 'PLN', rule, tax }, stored)
+    expect(plan.updateSnapshot.map((u) => u.id)).toEqual(['cur'])
+    expect(plan.updateSnapshot[0]).toMatchObject({ contract_type: 'employment', work_country: 'PL', tax_params: { pit2: true } })
+    expect(plan.inserts[0]).toMatchObject({ period_start: '2026-06-10', contract_type: 'employment' })
+  })
+  it('unchanged tax settings produce no update', () => {
+    const stored = [{ id: 'cur', period_start: '2026-05-10', period_end: '2026-06-09', hourly_rate_snapshot: 30, tax_percentage_snapshot: 0, currency: 'PLN', is_finalized: false, payment_date: '2026-06-25', ...tax, tax_params: { pit2: true, under26: false } }]
+    const plan = planPayPeriodSync(['2026-05-15'], '2026-05-20', { hourlyRate: 30, taxPercentage: 0, currency: 'PLN', rule, tax }, stored)
+    expect(plan.updateSnapshot).toEqual([])
   })
 })

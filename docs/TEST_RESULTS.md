@@ -1,4 +1,23 @@
-# Test results (executed 3 December 2026, build environment: Linux, Node 22)
+# Test results
+
+## Countries, currencies and taxes (executed 4 December 2026, Linux, Node 22)
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | pass, 0 errors |
+| `npm run lint` | pass, 0 warnings |
+| `npx vitest run` (unit + UI) | **112 passed**, 13 files |
+| `npm run test:db` | **88 checks passed**, incl. tax tables, RLS, append-only history, immutable finalized periods |
+| `npm run test:integration` (local Supabase stack) | **16 passed** |
+| `tests/e2e/e2e.mjs` (Chrome) | **24 steps passed**, no console errors, no horizontal overflow at 375 / 390 / 768 / 1024 / 1440 px, dark and light |
+
+Official examples checked in tests: PL umowa o pracę 4 806 zł brutto with PIT-2 → 3 605,85 zł netto;
+UK £3 000/month, tax code 1257L → income tax £390.50, NI £156.16; UA 30 000 ₴ → 23 100 ₴ netto, ЄСВ 6 600 ₴.
+
+Fixed during this round: an e2e step chose residence before the contract; the salary page
+overflowed by 20 px at 1024 px (calculator moved below the period card under 1280 px).
+
+# Earlier results (executed 3 December 2026, build environment: Linux, Node 22)
 
 Every result below comes from an actual run. Nothing was run against a cloud Supabase
 project: no credentials exist yet. "Real Supabase" means the official local stack

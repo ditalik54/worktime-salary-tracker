@@ -11,8 +11,11 @@ import { Card, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Input, PasswordInput, Select } from '../components/ui/Field'
 import { cn } from '../components/ui/cn'
-import { parseMoney, parsePercent } from '../lib/validation'
-import { SUPPORTED_CURRENCIES, formatPeriod, formatDate } from '../lib/format'
+import { parseMoney } from '../lib/validation'
+import { formatPeriod, formatDate } from '../lib/format'
+import { currencySymbol } from '../lib/geo'
+import { Segmented } from '../components/ui/Segmented'
+import { TaxSettings } from '../components/tax/TaxSettingsCard'
 import { paymentDateFor, periodForDate } from '../lib/periods'
 import { downloadCsv } from '../lib/csv'
 import { entriesCsv, monthlySummaryCsv, objectStatsCsv, paymentsCsv, salaryHistoryCsv } from '../lib/exports'
@@ -28,11 +31,14 @@ export default function Settings() {
 function SettingsContent() {
   return (
     <div className="animate-fade-in">
-      <PageHeader title="Налаштування" subtitle="Профіль, ставка, розрахункові періоди, тема і ваші дані" />
+      <PageHeader title="Налаштування" subtitle="Ставка, податки і країна, розрахункові періоди, профіль і ваші дані" />
       <div className="grid gap-6 lg:grid-cols-2">
-        <SalarySettings />
         <div className="grid content-start gap-6">
+          <SalarySettings />
           <ProfileSettings />
+        </div>
+        <div className="grid content-start gap-6">
+          <TaxSettings />
           <ThemeSettings />
         </div>
         <ExportSettings />
@@ -53,8 +59,9 @@ function SalarySettingsForm({ settings }: { settings: UserSettings }) {
   const { saveSettings, today } = useData()
   const toast = useToast()
   const [rate, setRate] = useState(String(Number(settings.hourly_rate)))
-  const [tax, setTax] = useState(String(Number(settings.tax_percentage)))
-  const [currency, setCurrency] = useState(settings.currency)
+  const [basis, setBasis] = useState(settings.pay_basis)
+  const [monthly, setMonthly] = useState(String(Number(settings.monthly_salary)))
+  const currency = settings.currency
   const [paymentDay, setPaymentDay] = useState(String(settings.payment_day))
   const [startDay, setStartDay] = useState(String(settings.period_start_day))
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -69,14 +76,14 @@ function SalarySettingsForm({ settings }: { settings: UserSettings }) {
     e.preventDefault()
     const errs: Record<string, string> = {}
     const r = parseMoney(rate)
-    const t = parsePercent(tax)
+    const m = parseMoney(monthly)
     if (r === null) errs.rate = 'Введіть ставку, напр. 30 або 32.50'
-    if (t === null) errs.tax = 'Відсоток від 0 до 100'
+    if (m === null) errs.monthly = 'Введіть суму, напр. 4806'
     setErrors(errs)
-    if (r === null || t === null) return
+    if (r === null || m === null) return
     setSaving(true)
     try {
-      await saveSettings({ hourly_rate: r, tax_percentage: t, currency, payment_day: pd, period_start_day: sd })
+      await saveSettings({ hourly_rate: r, pay_basis: basis, monthly_salary: m, payment_day: pd, period_start_day: sd })
       toast.success('Налаштування збережено. Закриті періоди не змінено.')
     } catch (err) {
       toast.error((err as Error).message)
@@ -89,15 +96,40 @@ function SalarySettingsForm({ settings }: { settings: UserSettings }) {
     <Card>
       <CardHeader title="Зарплата і періоди" subtitle="Нові значення застосовуються до поточного і майбутніх періодів" />
       <form onSubmit={submit} className="grid gap-4 p-5" noValidate>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="Ставка за годину" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} error={errors.rate} suffix={currency === 'PLN' ? 'zł' : currency} />
-          <Input label="Податок" inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} error={errors.tax} suffix="%" />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-medium text-muted">Оплата</span>
+          <Segmented<'hourly' | 'monthly'>
+            ariaLabel="Спосіб оплати"
+            value={basis}
+            onChange={setBasis}
+            options={[
+              { value: 'hourly', label: 'Погодинна' },
+              { value: 'monthly', label: 'Місячний оклад' },
+            ]}
+            className="w-full sm:w-auto"
+          />
         </div>
-        <Select label="Валюта" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-          {SUPPORTED_CURRENCIES.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </Select>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input
+            label="Ставка за годину"
+            inputMode="decimal"
+            value={rate}
+            onChange={(e) => setRate(e.target.value)}
+            error={errors.rate}
+            suffix={currencySymbol(currency)}
+            hint={basis === 'hourly' ? "Об'єкт може мати власну ставку" : 'Для оцінок і статистики'}
+          />
+          <Input
+            label="Місячний оклад (брутто)"
+            inputMode="decimal"
+            value={monthly}
+            onChange={(e) => setMonthly(e.target.value)}
+            error={errors.monthly}
+            suffix={currencySymbol(currency)}
+            disabled={basis !== 'monthly'}
+            hint="Брутто за один розрахунковий період"
+          />
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Select label="Початок періоду (день місяця)" value={startDay} onChange={(e) => setStartDay(e.target.value)} hint="1–28, щоб день був у кожному місяці">
             {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
@@ -110,12 +142,12 @@ function SalarySettingsForm({ settings }: { settings: UserSettings }) {
             ))}
           </Select>
         </div>
-        <div className="rounded-xl bg-surface-2 px-4 py-3 text-[13px] text-muted">
+        <div className="rounded-md bg-surface-2 px-4 py-3 text-[13px] text-muted">
           Поточний період за цим правилом: <span className="text-fg">{formatPeriod(example.start, example.end)}</span>, виплата{' '}
           <span className="text-fg">{formatDate(paymentDateFor(example, pd))}</span>. День {sd} належить новому періоду.
         </div>
         {settings && (sd !== settings.period_start_day || pd !== settings.payment_day) && (
-          <p className="rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-[13px]">
+          <p className="rounded-md border border-warning/30 bg-warning-soft px-4 py-3 text-[13px]">
             Зміна правила періоду не змінює закриті періоди. Відкриті періоди без виплат буде перебудовано за новим правилом.
           </p>
         )}

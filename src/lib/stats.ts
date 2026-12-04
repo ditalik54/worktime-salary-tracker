@@ -4,17 +4,33 @@ import type { Numeric, PayPeriod, WorkEntry, WorkObject } from '../types/db'
 
 export interface RateSource {
   /** stored pay periods, each with its snapshot */
-  periods: Array<Pick<PayPeriod, 'period_start' | 'period_end' | 'hourly_rate_snapshot' | 'tax_percentage_snapshot'>>
+  periods: Array<
+    Pick<PayPeriod, 'period_start' | 'period_end' | 'hourly_rate_snapshot' | 'tax_percentage_snapshot'> &
+      Partial<Pick<PayPeriod, 'contract_type' | 'tax_status' | 'gross_salary' | 'tax_amount'>>
+  >
   /** fallback for dates without a stored period */
   hourlyRate: Numeric
   taxPercentage: Numeric
 }
 
-/** Rate (cents) and tax (basis points) that apply to a given work date. */
-export function rateForDate(date: ISODate, src: RateSource): { rateCents: number; taxBp: number } {
+/**
+ * Rate (cents) and deduction rate (basis points) that apply to a given work date.
+ * For tax-engine periods the deduction rate is the period's effective rate
+ * (employee deductions ÷ gross), so per-month and per-object splits stay consistent
+ * with the stored period totals. An entry's own hourly rate (object rate) wins.
+ */
+export function rateForDate(date: ISODate, src: RateSource, entryRate?: Numeric | null): { rateCents: number; taxBp: number } {
   const p = src.periods.find((x) => x.period_start <= date && date <= x.period_end)
-  if (p) return { rateCents: toScaled(p.hourly_rate_snapshot), taxBp: toScaled(p.tax_percentage_snapshot) }
-  return { rateCents: toScaled(src.hourlyRate), taxBp: toScaled(src.taxPercentage) }
+  const own = entryRate !== null && entryRate !== undefined ? toScaled(entryRate) : null
+  if (p) {
+    let taxBp = toScaled(p.tax_percentage_snapshot)
+    const gross = toScaled(p.gross_salary ?? 0)
+    if (p.contract_type && p.contract_type !== 'manual' && (p.tax_status === 'full' || p.tax_status === 'partial') && gross > 0) {
+      taxBp = Math.round((toScaled(p.tax_amount ?? 0) * 10_000) / gross)
+    }
+    return { rateCents: own ?? toScaled(p.hourly_rate_snapshot), taxBp }
+  }
+  return { rateCents: own ?? toScaled(src.hourlyRate), taxBp: toScaled(src.taxPercentage) }
 }
 
 export interface MoneyTotals {
@@ -31,10 +47,10 @@ const emptyTotals = (): MoneyTotals => ({ hoursH: 0, grossCents: 0, taxCents: 0,
  * then the salary formula is applied once per group, exactly like the
  * database does for a pay period.
  */
-export function totalsFor(entries: Array<Pick<WorkEntry, 'work_date' | 'hours'>>, src: RateSource): MoneyTotals {
+export function totalsFor(entries: Array<Pick<WorkEntry, 'work_date' | 'hours'> & { hourly_rate?: Numeric | null }>, src: RateSource): MoneyTotals {
   const groups = new Map<string, { rateCents: number; taxBp: number; hoursH: number }>()
   for (const e of entries) {
-    const r = rateForDate(e.work_date, src)
+    const r = rateForDate(e.work_date, src, e.hourly_rate)
     const k = `${r.rateCents}|${r.taxBp}`
     const g = groups.get(k) ?? { ...r, hoursH: 0 }
     g.hoursH += toScaled(e.hours)

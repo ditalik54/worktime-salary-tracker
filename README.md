@@ -18,8 +18,20 @@ used only for the theme preference.
 | **Зарплата** | Current period breakdown, calculator, history of every period with its own rate & tax snapshot; correct a past period's rate; close / reopen a period |
 | **Статистика** | This month / last month / all-time hours, all-time earnings, hours and gross/net by month, hours by object, earnings by pay period, monthly table; filters: month, year, custom range, object |
 | **Історія виплат** | Every period with gross, tax, net, paid, remaining, status (Очікується / Частково виплачено / Виплачено); record advances, partial payments, "mark as paid", edit / delete payments |
-| **Налаштування** | Profile, hourly rate, tax %, currency, payment day, period start day, theme, CSV export of everything, password change, logout |
+| **Налаштування** | Profile, hourly rate or monthly salary, payment day, period start day, **Податки і країна** (work country, tax residence, currency, contract type, tax year, personal parameters), theme, CSV export of everything, password change, logout |
 | **Auth** | Register, email confirmation, login, logout, password recovery, persistent session, protected routes |
+
+### Countries, currencies and taxes
+
+* **50 European countries** (incl. Türkiye, Georgia, Armenia, Azerbaijan, Kazakhstan, Cyprus, Kosovo) in a searchable selector with flags and ISO codes; work country, tax residence and currency are stored separately.
+* **All currencies used in those countries** (ISO 4217), formatted with `Intl` and the right number of minor units. Bulgaria uses EUR from 1 January 2026; BGN stays only for historical periods.
+* **Tax engine** (`src/lib/tax`): versioned rules with official sources and a verification date, stored in `tax_rules`. Each calculation shows income tax, social, health, other contributions, total and net; employer contributions are shown separately and never deducted.
+* Support status per country / contract / year: **Повністю підтримується**, **Частково** (with listed limitations) or **Не підтримується** (then only a manual % estimate, clearly labelled).
+  * Full: Poland 2026 (umowa o pracę, umowa zlecenie, umowa o dzieło), Ukraine 2026 (трудовий договір, ЦПХ).
+  * Partial: United Kingdom PAYE 2026/27 (monthly, non-cumulative, standard code).
+  * Everything else, and any case where tax residence differs from the work country: not supported, manual estimate only. No rule is invented.
+* Closed periods keep their calculation, rule version and currency; every saved calculation is appended to `tax_calculations` (no updates or deletes).
+* Per-object hourly rates override the default rate.
 
 ### Salary rules
 
@@ -99,7 +111,8 @@ Deployment (GitHub Pages workflow included, or Vercel): **[docs/DEPLOYMENT.md](d
 | `src/test/*.test.tsx` | anonymous visitors are redirected from every protected route; signed-in dashboard loads from DB rows; entry form: create with decimal/comma hours, edit, multiple objects per day, validation, archived objects hidden, duplicate-submit prevention, DB failure shown and not reported as saved |
 | `supabase/rls-tests` | CRUD, constraints, triggers, finalized snapshot immutability, overlapping periods, payments/status, **user B cannot read, change, delete or link to user A's rows**, anon has no access |
 | `tests/integration` | the same flows through the real Supabase API with the publishable key: signup bootstrap, CRUD, salary trigger, payments, snapshots, cross-user isolation, anonymous access, persistence after logout and re-login |
-| `tests/e2e/e2e.mjs` | real browser: redirect, registration, settings, adding hours, dashboard totals, reload, daily totals, advance + mark paid, logout/login, horizontal-overflow check at 375/390/768/1024/1440 px in dark and light themes |
+| `src/lib/tax/*.test.ts`, `tests/unit` | tax engine against official examples (PL, UK, UA), thresholds and annual caps, net → gross, unsupported cases, currency formatting, the DB seed matches the app config |
+| `tests/e2e/e2e.mjs` | real browser: redirect, registration, settings, adding hours, dashboard totals, reload, daily totals, advance + mark paid, logout/login, country/currency/contract selection, tax status, calculator, saved calculations, horizontal-overflow check at 375/390/768/1024/1440 px in dark and light themes |
 
 ## Upload to GitHub
 

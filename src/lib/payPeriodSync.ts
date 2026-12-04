@@ -1,9 +1,20 @@
 import { maxISO, minISO, type ISODate } from './dates'
 import { buildTimeline, paymentDateFor, type PeriodRule } from './periods'
 import { toScaled } from './money'
-import type { Numeric } from '../types/db'
+import type { Numeric, PayBasis, TaxParamsJson } from '../types/db'
 
-export interface StoredPeriodLike {
+/** Tax settings copied onto each open pay period (frozen once the period is finalized). */
+export interface TaxSnapshot {
+  work_country: string | null
+  tax_residence: string | null
+  contract_type: string
+  tax_year: number | null
+  tax_params: TaxParamsJson
+  pay_basis: PayBasis
+  monthly_salary_snapshot: number
+}
+
+export interface StoredPeriodLike extends Partial<Omit<TaxSnapshot, 'monthly_salary_snapshot'>> {
   id: string
   period_start: ISODate
   period_end: ISODate
@@ -12,6 +23,7 @@ export interface StoredPeriodLike {
   currency: string
   is_finalized: boolean
   payment_date: ISODate | null
+  monthly_salary_snapshot?: Numeric
 }
 
 export interface CurrentSettings {
@@ -19,22 +31,53 @@ export interface CurrentSettings {
   taxPercentage: Numeric
   currency: string
   rule: PeriodRule
+  /** omitted = manual mode, exactly as before the tax engine existed */
+  tax?: TaxSnapshot
+}
+
+const MANUAL_SNAPSHOT: TaxSnapshot = {
+  work_country: null,
+  tax_residence: null,
+  contract_type: 'manual',
+  tax_year: null,
+  tax_params: {},
+  pay_basis: 'hourly',
+  monthly_salary_snapshot: 0,
+}
+
+function canonical(params: TaxParamsJson | undefined): string {
+  const p = params ?? {}
+  return JSON.stringify(Object.keys(p).filter((k) => p[k]).sort())
+}
+
+function taxSnapshotDiffers(s: StoredPeriodLike, t: TaxSnapshot): boolean {
+  return (
+    (s.contract_type ?? 'manual') !== t.contract_type ||
+    (s.work_country ?? null) !== t.work_country ||
+    (s.tax_residence ?? null) !== t.tax_residence ||
+    (s.tax_year ?? null) !== t.tax_year ||
+    canonical(s.tax_params) !== canonical(t.tax_params) ||
+    (s.pay_basis ?? 'hourly') !== t.pay_basis ||
+    toScaled(s.monthly_salary_snapshot ?? 0) !== toScaled(t.monthly_salary_snapshot)
+  )
 }
 
 export interface SyncPlan {
-  inserts: Array<{
-    period_start: ISODate
-    period_end: ISODate
-    payment_date: ISODate
-    hourly_rate_snapshot: number
-    tax_percentage_snapshot: number
-    currency: string
-    is_finalized: boolean
-  }>
+  inserts: Array<
+    {
+      period_start: ISODate
+      period_end: ISODate
+      payment_date: ISODate
+      hourly_rate_snapshot: number
+      tax_percentage_snapshot: number
+      currency: string
+      is_finalized: boolean
+    } & TaxSnapshot
+  >
   /** open periods whose end date has passed -> freeze the snapshot */
   finalize: string[]
   /** open (current/future) periods whose snapshot should follow the current settings */
-  updateSnapshot: Array<{ id: string; hourly_rate_snapshot: number; tax_percentage_snapshot: number; currency: string }>
+  updateSnapshot: Array<{ id: string; hourly_rate_snapshot: number; tax_percentage_snapshot: number; currency: string } & TaxSnapshot>
 }
 
 /**
@@ -56,6 +99,7 @@ export function planPayPeriodSync(
   const plan: SyncPlan = { inserts: [], finalize: [], updateSnapshot: [] }
   const rate = toScaled(settings.hourlyRate) / 100
   const tax = toScaled(settings.taxPercentage) / 100
+  const snap = settings.tax ?? MANUAL_SNAPSHOT
 
   for (const s of stored) {
     if (s.is_finalized) continue
@@ -64,13 +108,15 @@ export function planPayPeriodSync(
     } else if (
       toScaled(s.hourly_rate_snapshot) !== toScaled(rate) ||
       toScaled(s.tax_percentage_snapshot) !== toScaled(tax) ||
-      s.currency !== settings.currency
+      s.currency !== settings.currency ||
+      taxSnapshotDiffers(s, snap)
     ) {
       plan.updateSnapshot.push({
         id: s.id,
         hourly_rate_snapshot: rate,
         tax_percentage_snapshot: tax,
         currency: settings.currency,
+        ...snap,
       })
     }
   }
@@ -99,6 +145,7 @@ export function planPayPeriodSync(
       tax_percentage_snapshot: tax,
       currency: settings.currency,
       is_finalized: p.end < today,
+      ...snap,
     })
   }
   return plan

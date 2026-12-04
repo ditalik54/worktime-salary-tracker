@@ -166,3 +166,23 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
     </FieldShell>
   )
 })
+
+interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
+  label: ReactNode
+  hint?: ReactNode
+}
+
+/** Native checkbox with label and optional hint. */
+export function Checkbox({ label, hint, className, id, ...rest }: CheckboxProps) {
+  const auto = useId()
+  const fid = id ?? auto
+  return (
+    <div className={cn('flex items-start gap-2.5', className)}>
+      <input id={fid} type="checkbox" className="mt-0.5 size-4 shrink-0 cursor-pointer rounded-sm accent-[color:var(--accent)]" {...rest} />
+      <label htmlFor={fid} className="cursor-pointer text-sm leading-5">
+        {label}
+        {hint && <span className="block text-xs text-faint">{hint}</span>}
+      </label>
+    </div>
+  )
+}

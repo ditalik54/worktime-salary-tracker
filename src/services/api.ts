@@ -1,11 +1,13 @@
 import { supabase } from '../lib/supabase'
 import type { SyncPlan } from '../lib/payPeriodSync'
+import type { HistoryInsert, TaxPatch } from '../lib/taxSync'
 import type {
   PayPeriod,
   PaymentInput,
   Profile,
   SalaryPayment,
   SettingsInput,
+  TaxCalculationRow,
   UserSettings,
   WorkEntry,
   WorkEntryInput,
@@ -160,3 +162,22 @@ export async function deletePayment(id: string): Promise<void> {
   if (res.error) throw toAppError(res.error, 'Не вдалося видалити виплату')
   if (!res.data?.length) throw toAppError(null, 'Виплату не знайдено')
 }
+
+// ---------- tax calculations ----------
+/** Write recomputed breakdowns (never touches the rate/tax snapshot of a finalized period). */
+export async function applyTaxPatches(patches: TaxPatch[]): Promise<void> {
+  for (const t of patches) {
+    const res = await supabase.from('pay_periods').update(t.patch).eq('id', t.id)
+    if (res.error) throw toAppError(res.error, 'Не вдалося зберегти податковий розрахунок')
+  }
+  await insertTaxHistory(patches.flatMap((t) => (t.history ? [t.history] : [])))
+}
+
+/** Append rows to the calculation history (insert-only table). */
+export async function insertTaxHistory(rows: HistoryInsert[]): Promise<void> {
+  if (!rows.length) return
+  const res = await supabase.from('tax_calculations').insert(rows)
+  if (res.error) throw toAppError(res.error, 'Не вдалося зберегти історію розрахунку')
+}
+
+export const listTaxCalculations = () => fetchAllRows<TaxCalculationRow>('tax_calculations', { column: 'calculated_at', ascending: false })

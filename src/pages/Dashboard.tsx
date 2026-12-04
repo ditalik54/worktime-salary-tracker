@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Building2, CalendarClock, CalendarDays, Clock, Coins, Landmark, Plus, Receipt, Wallet } from 'lucide-react'
+import { ArrowRight, Building2, CalendarClock, CalendarDays, Clock, Coins, Landmark, Plus, Receipt, Settings2, Wallet } from 'lucide-react'
+import { TaxBreakdown, TaxStatusBadge } from '../components/tax/TaxBreakdown'
+import { periodView, viewManual } from '../lib/tax/view'
 import { useData } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 import { useQuickAdd } from '../components/layout/QuickAdd'
@@ -38,6 +40,15 @@ function DashboardContent() {
   const money = cur.stored
     ? { hoursH: toScaled(cur.stored.total_hours), grossCents: toScaled(cur.stored.gross_salary), taxCents: toScaled(cur.stored.tax_amount), netCents: toScaled(cur.stored.net_salary) }
     : live
+  const view = cur.stored ? periodView(cur.stored) : viewManual(live.grossCents, live.taxCents, 'manual')
+  const taxHint =
+    view.status === 'manual'
+      ? 'ручна оцінка'
+      : view.status === 'unsupported'
+        ? 'не підтримується, ручна оцінка'
+        : view.status === 'stale'
+          ? 'перераховується'
+          : 'розбивка нижче'
   const workDays = new Set(periodEntries.map((e) => e.work_date)).size
   const activeObjects = objects.filter((o) => o.status === 'active').length
   const next = useMemo(() => nextPayment(today, periods), [today, periods])
@@ -95,14 +106,14 @@ function DashboardContent() {
       <section aria-label="Показники поточного періоду" className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard label="Години" value={formatHoursH(money.hoursH)} hint="у поточному періоді" icon={<Clock />} tone="info" />
         <StatCard label="Брутто" value={formatCents(money.grossCents, currency)} hint="розрахунково" icon={<Coins />} tone="accent" />
-        <StatCard label="Податок" value={formatCents(money.taxCents, currency)} hint={cur.stored ? `${Number(cur.stored.tax_percentage_snapshot)}%` : undefined} icon={<Landmark />} tone="warning" />
+        <StatCard label="Податки і внески" value={formatCents(money.taxCents, currency)} hint={taxHint} icon={<Landmark />} tone="warning" />
         <StatCard label="Нетто" value={formatCents(money.netCents, currency)} hint="на руки" icon={<Wallet />} tone="success" />
         <StatCard label="Робочі дні" value={workDays} hint="у поточному періоді" icon={<CalendarDays />} tone="info" />
         <StatCard label="Об'єкти" value={activeObjects} hint={`активних · всього ${objects.length}`} icon={<Building2 />} />
       </section>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-1">
+        <Card className="">
           <CardHeader
             title="Наступна виплата"
             action={
@@ -144,19 +155,21 @@ function DashboardContent() {
           )}
         </Card>
 
-        <Card className="min-w-0 lg:col-span-2">
-          <CardHeader title="Години за місяцями" subtitle="Останні 12 місяців" />
-          <div className="p-3 pt-4 sm:p-5 sm:pt-4">
-            <HoursChart data={last12.map((m) => ({ label: formatMonthShort(m.month), hours: m.hoursH / 100 }))} />
-          </div>
-        </Card>
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <Card className="min-w-0 lg:col-span-2">
-          <CardHeader title="Заробіток за місяцями" subtitle="Розрахунково, за ставкою кожного періоду" />
-          <div className="p-3 pt-2 sm:p-5 sm:pt-2">
-            <EarningsChart currency={currency} data={last12.map((m) => ({ label: formatMonthShort(m.month), gross: m.grossCents / 100, net: m.netCents / 100 }))} />
+        <Card>
+          <CardHeader
+            title="Податки поточного періоду"
+            subtitle={formatPeriod(cur.start, cur.end)}
+            action={
+              <Link to="/settings" className="text-muted hover:text-fg" aria-label="Податкові налаштування" title="Податкові налаштування">
+                <Settings2 className="size-4" />
+              </Link>
+            }
+          />
+          <div className="p-5 pt-4">
+            <div className="mb-3">
+              <TaxStatusBadge status={view.status} />
+            </div>
+            <TaxBreakdown view={view} currency={cur.stored?.currency ?? currency} />
           </div>
         </Card>
         <Card>
@@ -167,6 +180,21 @@ function DashboardContent() {
             ) : (
               <p className="py-6 text-center text-sm text-muted">Ще немає даних</p>
             )}
+          </div>
+        </Card>
+      </div>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <Card className="min-w-0">
+          <CardHeader title="Години за місяцями" subtitle="Останні 12 місяців" />
+          <div className="p-3 pt-4 sm:p-5 sm:pt-4">
+            <HoursChart data={last12.map((m) => ({ label: formatMonthShort(m.month), hours: m.hoursH / 100 }))} />
+          </div>
+        </Card>
+        <Card className="min-w-0">
+          <CardHeader title="Заробіток за місяцями" subtitle="Розрахунково, за ставкою кожного періоду" />
+          <div className="p-3 pt-2 sm:p-5 sm:pt-2">
+            <EarningsChart currency={currency} data={last12.map((m) => ({ label: formatMonthShort(m.month), gross: m.grossCents / 100, net: m.netCents / 100 }))} />
           </div>
         </Card>
       </div>

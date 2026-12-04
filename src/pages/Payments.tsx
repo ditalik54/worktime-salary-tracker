@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react'
 import { CheckCircle2, ChevronDown, Download, Pencil, Plus, Receipt, Trash2 } from 'lucide-react'
 import { useData } from '../context/DataContext'
+import { TaxBreakdown, TaxStatusBadge } from '../components/tax/TaxBreakdown'
+import { periodView } from '../lib/tax/view'
+import type { TaxCalculationRow } from '../types/db'
 import { useToast } from '../context/ToastContext'
 import { PageState } from '../components/PageState'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -14,7 +17,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { PaymentFormModal } from '../components/forms/PaymentFormModal'
 import { remainingCents } from '../lib/selectors'
 import { toScaled } from '../lib/money'
-import { formatCents, formatDate, formatHours, formatMoney, formatPeriod } from '../lib/format'
+import { formatCents, formatDate, formatDateTime, formatHours, formatMoney, formatPeriod } from '../lib/format'
 import { PAYMENT_TYPE_LABEL } from '../lib/payments'
 import { downloadCsv } from '../lib/csv'
 import { paymentsCsv, salaryHistoryCsv } from '../lib/exports'
@@ -32,7 +35,7 @@ export default function Payments() {
 type Filter = 'all' | PaymentStatus
 
 function PaymentsContent() {
-  const { periods, payments, currency, removePayment, today } = useData()
+  const { periods, payments, currency, removePayment, today, taxCalcs } = useData()
   const toast = useToast()
   const [filter, setFilter] = useState<Filter>('all')
   const [open, setOpen] = useState<string | null>(null)
@@ -125,7 +128,7 @@ function PaymentsContent() {
                   </div>
                   <dl className="tabular grid flex-1 grid-cols-3 gap-2 text-sm sm:grid-cols-5">
                     <Cell label="Брутто" value={formatMoney(p.gross_salary, p.currency)} className="hidden sm:block" />
-                    <Cell label="Податок" value={formatMoney(p.tax_amount, p.currency)} className="hidden sm:block" />
+                    <Cell label="Утримання" value={formatMoney(p.tax_amount, p.currency)} className="hidden sm:block" />
                     <Cell label="Нетто" value={formatMoney(p.net_salary, p.currency)} strong />
                     <Cell label="Виплачено" value={formatMoney(p.paid_amount, p.currency)} />
                     <Cell label={overpaid > 0 ? 'Переплата' : 'Залишок'} value={formatCents(overpaid > 0 ? overpaid : rem, p.currency)} tone={rem > 0 ? 'accent' : undefined} />
@@ -138,7 +141,7 @@ function PaymentsContent() {
                 {isOpen && (
                   <div className="animate-fade-in border-t border-line bg-surface-2/20 px-4 py-4 sm:px-5">
                     {pays.length ? (
-                      <ul className="mb-4 divide-y divide-line rounded-xl border border-line bg-surface">
+                      <ul className="mb-4 divide-y divide-line rounded-lg border border-line bg-surface">
                         {pays.map((x) => (
                           <li key={x.id} className="flex items-center gap-3 px-4 py-2.5">
                             <div className="min-w-0 flex-1">
@@ -160,6 +163,16 @@ function PaymentsContent() {
                     ) : (
                       <p className="mb-4 text-sm text-muted">Виплат за цей період ще не було.</p>
                     )}
+                    <div className="mb-4 grid gap-4 md:grid-cols-2">
+                      <div className="rounded-lg border border-line bg-surface p-4">
+                        <div className="mb-3 flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-medium">Розрахунок утримань</span>
+                          <TaxStatusBadge status={p.tax_status} />
+                        </div>
+                        <TaxBreakdown view={periodView(p)} currency={p.currency} />
+                      </div>
+                      <CalcHistory rows={taxCalcs.filter((c) => c.pay_period_id === p.id)} currency={p.currency} />
+                    </div>
                     <div className="flex flex-wrap gap-2">
                       {rem > 0 && (
                         <Button variant="success" size="sm" icon={<CheckCircle2 className="size-4" />} onClick={() => setForm({ period: p, preset: { type: 'salary', amountCents: rem } })}>
@@ -208,6 +221,43 @@ function Cell({ label, value, strong, tone, className }: { label: string; value:
     <div className={cn('min-w-0', className)}>
       <dt className="text-[11px] text-faint">{label}</dt>
       <dd className={cn('truncate', strong && 'font-semibold', tone === 'accent' && 'font-semibold text-accent')}>{value}</dd>
+    </div>
+  )
+}
+
+const REASON: Record<TaxCalculationRow['reason'], string> = {
+  period: 'Розрахунок',
+  finalized: 'Період закрито',
+  payment: 'Виплата',
+}
+
+/** Saved calculations for one period (append-only history, newest first). */
+function CalcHistory({ rows, currency }: { rows: TaxCalculationRow[]; currency: string }) {
+  return (
+    <div className="rounded-lg border border-line bg-surface p-4">
+      <p className="mb-3 text-[13px] font-medium">Збережені розрахунки</p>
+      {rows.length ? (
+        <ul className="tabular grid max-h-60 gap-2 overflow-y-auto text-[13px]">
+          {rows.map((r) => (
+            <li key={r.id} className="flex items-start justify-between gap-3 border-b border-line pb-2 last:border-0">
+              <div className="min-w-0">
+                <p>
+                  {REASON[r.reason]} <span className="text-muted">· {formatDateTime(r.calculated_at)}</span>
+                </p>
+                <p className="truncate text-xs text-faint">
+                  {r.rule_version ?? (r.status === 'manual' ? 'ручна оцінка' : 'не підтримується')} · {r.work_country}/{r.contract_type}
+                </p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-medium">{formatMoney(r.net, r.currency || currency)}</p>
+                <p className="text-xs text-faint">з {formatMoney(r.gross, r.currency || currency)}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">Ще немає. Розрахунок зберігається при обчисленні, закритті періоду і кожній виплаті.</p>
+      )}
     </div>
   )
 }

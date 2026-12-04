@@ -157,3 +157,88 @@ run('Supabase integration (real database, RLS on)', () => {
     expect(data).toHaveLength(3)
   })
 })
+
+run('Supabase integration — countries, currencies and tax engine', () => {
+  let U: Awaited<ReturnType<typeof newUser>>
+  let V: Awaited<ReturnType<typeof newUser>>
+  let periodId = ''
+
+  beforeAll(async () => {
+    U = await newUser('tax-user')
+    V = await newUser('tax-other')
+  })
+
+  it('signed-in users read the reference data', async () => {
+    const { data: countries } = await U.sb.from('countries').select('code, default_currency')
+    expect(countries).toHaveLength(50)
+    expect(countries!.find((c) => c.code === 'BG')?.default_currency).toBe('EUR')
+    const { data: rules } = await U.sb.from('tax_rules').select('rule_version, support_status')
+    expect(rules!.map((r) => r.rule_version).sort()).toContain('PL-UOP-2026.1')
+  })
+
+  it('anonymous visitors cannot read tax rules', async () => {
+    const { data, error } = await client().from('tax_rules').select('*')
+    expect(error ?? (data?.length === 0 ? 'empty' : null)).toBeTruthy()
+  })
+
+  it('tax settings persist and stay separate (work country, residence, currency)', async () => {
+    const { error } = await U.sb
+      .from('user_settings')
+      .update({ work_country: 'PL', tax_residence: 'PL', currency: 'PLN', contract_type: 'employment', tax_params: { pit2: true }, hourly_rate: 30, calc_mode: 'net' })
+      .eq('user_id', U.id)
+    expect(error).toBeNull()
+    const { data: s } = await U.sb.from('user_settings').select('*').single()
+    expect(s).toMatchObject({ work_country: 'PL', contract_type: 'employment', calc_mode: 'net', tax_params: { pit2: true } })
+    const bad = await U.sb.from('user_settings').update({ currency: 'XYZ' }).eq('user_id', U.id)
+    expect(bad.error).not.toBeNull()
+  })
+
+  it('engine period: breakdown stored, net = gross − employee deductions, history saved', async () => {
+    const { data: o } = await U.sb.from('work_objects').insert({ name: 'Budowa', hourly_rate: 31.4 }).select().single()
+    // 153 h × 31,40 zł = 4 804,20 zł
+    const rows = [24, 24, 24, 24, 24, 24, 9].map((hours, i) => ({ work_object_id: o.id, work_date: `2026-05-${12 + i}`, hours }))
+    const ins = await U.sb.from('work_entries').insert(rows)
+    expect(ins.error).toBeNull()
+    const { data: p, error } = await U.sb
+      .from('pay_periods')
+      .insert({ period_start: '2026-05-10', period_end: '2026-06-09', payment_date: '2026-06-25', hourly_rate_snapshot: 30, tax_percentage_snapshot: 0, currency: 'PLN', work_country: 'PL', tax_residence: 'PL', contract_type: 'employment', tax_params: { pit2: true } })
+      .select()
+      .single()
+    expect(error).toBeNull()
+    expect(Number(p.gross_salary)).toBe(4804.2)
+    expect(p.tax_status).toBe('stale')
+    periodId = p.id
+    const { planTaxUpdates } = await import('../../src/lib/taxSync')
+    const plan = planTaxUpdates([p], new Date().toISOString())
+    expect(plan).toHaveLength(1)
+    const up = await U.sb.from('pay_periods').update(plan[0].patch).eq('id', p.id).select().single()
+    expect(up.error).toBeNull()
+    expect(up.data.tax_status).toBe('full')
+    expect(Number(up.data.net_salary)).toBeCloseTo(Number(up.data.gross_salary) - Number(up.data.tax_amount), 2)
+    expect(up.data.tax_rule_version).toBe('PL-UOP-2026.1')
+    const hist = await U.sb.from('tax_calculations').insert(plan[0].history!).select().single()
+    expect(hist.error).toBeNull()
+    expect(Number(hist.data.employer_total)).toBeGreaterThan(0)
+  })
+
+  it('finalized period keeps its rule version; history is append-only', async () => {
+    await U.sb.from('pay_periods').update({ is_finalized: true }).eq('id', periodId)
+    const change = await U.sb.from('pay_periods').update({ tax_rule_version: 'PL-UOP-2099.1' }).eq('id', periodId)
+    expect(change.error).not.toBeNull()
+    const del = await U.sb.from('tax_calculations').delete().eq('pay_period_id', periodId).select()
+    expect(del.error ?? (del.data?.length === 0 ? 'nothing deleted' : null)).toBeTruthy()
+    const { data } = await U.sb.from('tax_calculations').select('id').eq('pay_period_id', periodId)
+    expect(data).toHaveLength(1)
+  })
+
+  it("another user cannot see or attach to someone else's tax data", async () => {
+    const { data } = await V.sb.from('tax_calculations').select('*')
+    expect(data).toHaveLength(0)
+    const { data: s } = await V.sb.from('user_settings').select('*')
+    expect(s).toHaveLength(1)
+    const ins = await V.sb.from('tax_calculations').insert({
+      pay_period_id: periodId, reason: 'period', work_country: 'PL', tax_residence: 'PL', contract_type: 'employment', currency: 'PLN', status: 'full', gross: 1, total_deductions: 0, net: 1, breakdown: {},
+    })
+    expect(ins.error).not.toBeNull()
+  })
+})

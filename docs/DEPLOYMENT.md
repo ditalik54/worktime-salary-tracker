@@ -68,6 +68,11 @@ preview URLs. Database data is not touched by deployments. Schema changes are ma
 only through new files in `supabase/migrations/` (apply with `npx supabase db push`
 or the SQL editor).
 
+**Order for a release that has new migrations** (for example the countries and tax
+release, `20261204000001_*` and `20261204000002_*`): apply the migrations first, then
+deploy the site. The new site reads the new columns and tables; the old site keeps
+working on the migrated database because the migrations only add things.
+
 If you change environment variables, trigger a **Redeploy**: `VITE_` variables are
 baked in at build time.
 
