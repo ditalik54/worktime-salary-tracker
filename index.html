@@ -8,6 +8,13 @@
     <meta name="description" content="WorkTime & Salary Tracker — облік робочого часу, об'єктів і зарплати" />
     <title>WorkTime — облік часу і зарплати</title>
     <script>
+      // GitHub Pages deep links: 404.html redirects /<base>/some/path to /<base>/?p=/some/path
+      ;(function () {
+        var p = new URLSearchParams(location.search).get('p')
+        if (p && p.charAt(0) === '/') history.replaceState(null, '', location.pathname.replace(/\/$/, '') + p + location.hash)
+      })()
+    </script>
+    <script>
       // apply saved theme before first paint (non-sensitive preference only)
       try {
         var t = localStorage.getItem('wt-theme')
