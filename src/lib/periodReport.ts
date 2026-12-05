@@ -16,8 +16,10 @@ export function shortDate(iso: string): string {
  *   Tim P85380 STC — 85,5
  *   Tim 7380 Vargen — 40
  *
- * One line per location, never a combined total, never black hours
- * (they are not work entries, so they cannot get in here).
+ *   Total — 125,5
+ *
+ * One line per location and the total of all hours worked in the period
+ * (black hours are not added on top: they are part of the worked hours).
  */
 export function generatePeriodReport(
   period: Pick<PayPeriod, 'period_start' | 'period_end'>,
@@ -30,12 +32,13 @@ export function generatePeriodReport(
     hoursByObject.set(e.work_object_id, (hoursByObject.get(e.work_object_id) ?? 0) + toScaled(e.hours))
   }
   const names = new Map(objects.map((o) => [o.id, o.name]))
-  const lines = [...hoursByObject.entries()]
-    .filter(([, h]) => h > 0)
+  const rows = [...hoursByObject.entries()].filter(([, h]) => h > 0)
+  const total = rows.reduce((a, [, h]) => a + h, 0)
+  const lines = rows
     .map(([id, h]) => ({ name: names.get(id) ?? 'Обʼєкт', h }))
     .sort((a, b) => a.name.localeCompare(b.name, 'uk', { numeric: true }))
     .map(({ name, h }) => `Tim ${name} — ${formatHoursH(h, false)}`)
-  return [`${shortDate(period.period_start)}–${shortDate(period.period_end)}`, ...lines].join('\n')
+  return [`${shortDate(period.period_start)}–${shortDate(period.period_end)}`, ...lines, ...(rows.length ? [`Total — ${formatHoursH(total, false)}`] : [])].join('\n')
 }
 
 /** Stored (edited) report if there is one, otherwise the generated one. */

@@ -25,10 +25,9 @@ describe('period report', () => {
     expect(shortDate('2026-10-11')).toBe('11.10.26')
   })
 
-  it('one line per location, only this period, no total', () => {
+  it('one line per location, only this period, and the total', () => {
     const text = generatePeriodReport(period, entries, objects)
-    expect(text).toBe(['11.10.26–10.11.26', 'Tim 7380 Vargen — 6', 'Tim 7430 Lagmanen — 4', 'Tim P85380 STC — 15,5'].join('\n'))
-    expect(text).not.toMatch(/разом|total|всього/i)
+    expect(text).toBe(['11.10.26–10.11.26', 'Tim 7380 Vargen — 6', 'Tim 7430 Lagmanen — 4', 'Tim P85380 STC — 15,5', 'Total — 25,5'].join('\n'))
     expect(text).not.toContain('Empty')
   })
 

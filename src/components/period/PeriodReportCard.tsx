@@ -53,7 +53,7 @@ export function PeriodReportCard({ defaultPeriodId }: { defaultPeriodId?: string
     <Card>
       <CardHeader
         title="Звіт за період"
-        subtitle="Години по кожному об'єкту окремо, без загальної суми і без чорних годин"
+        subtitle="Години по кожному об'єкту окремо і Total за період"
         action={report.edited ? <Badge tone="neutral">Змінено вручну</Badge> : <Badge tone="accent">Автоматично</Badge>}
       />
       <div className="grid gap-4 p-5">
