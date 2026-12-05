@@ -83,8 +83,10 @@ function SalaryContent() {
         }
       />
 
-      <div className="grid gap-6 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
+      {/* two independent columns so a tall card on one side never leaves an empty box on the other */}
+      <div className="grid items-start gap-6 xl:grid-cols-3">
+        <div className="grid min-w-0 gap-6 xl:col-span-2">
+        <Card>
           <CardHeader title="Поточний період" subtitle={formatPeriod(cur.start, cur.end)} action={p && <PeriodBadge p={p} />} />
           <div className="grid gap-5 p-5 sm:grid-cols-2">
             <dl className="tabular grid content-start gap-3 text-sm">
@@ -106,11 +108,8 @@ function SalaryContent() {
           </div>
         </Card>
 
-        <TaxCalculator />
-      </div>
-
       {summary && (
-        <Card className="mt-6">
+        <Card>
           <CardHeader title="Підсумок періоду" subtitle={`Офіційна зарплата, чорні години${toScaled(summary.holiday_rate ?? 0) > 0 ? ', відпускні' : ''} і фактична сума. Виберіть будь-який період, щоб переглянути або змінити`} />
           <div className="grid gap-4 p-5">
             <Select label="Період" value={summary.id} onChange={(e) => setSummaryId(e.target.value)} containerClassName="sm:max-w-sm">
@@ -126,18 +125,14 @@ function SalaryContent() {
         </Card>
       )}
 
-      {showHoliday ? (
-        <div className="mt-6 grid gap-6 xl:grid-cols-3">
-          <div className="xl:col-span-2">
-            <PeriodReportCard defaultPeriodId={p?.id} />
-          </div>
-          <HolidayCard />
+        <PeriodReportCard defaultPeriodId={p?.id} />
         </div>
-      ) : (
-        <div className="mt-6">
-          <PeriodReportCard defaultPeriodId={p?.id} />
+
+        <div className="grid min-w-0 gap-6">
+          <TaxCalculator />
+          {showHoliday && <HolidayCard />}
         </div>
-      )}
+      </div>
 
       <Card className="mt-6 overflow-hidden">
         <CardHeader
