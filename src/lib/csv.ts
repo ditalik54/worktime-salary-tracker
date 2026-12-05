@@ -1,3 +1,4 @@
+import { saveTextFile } from './download'
 /** RFC 4180 CSV with a UTF-8 BOM so Excel opens Ukrainian text correctly. */
 export type CsvValue = string | number | null | undefined
 
@@ -18,13 +19,5 @@ export function toCsv(headers: string[], rows: CsvValue[][], delimiter = ';'): s
 }
 
 export function downloadCsv(filename: string, csv: string): void {
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  void saveTextFile(filename, csv, 'text/csv;charset=utf-8')
 }

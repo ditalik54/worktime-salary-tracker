@@ -14,7 +14,7 @@ const entries: WorkEntry[] = [
   { id: 'e1', user_id: 'u', work_object_id: 'A', work_date: '2027-01-12', hours: 8, comment: null, created_at: '', updated_at: '' },
 ]
 
-vi.mock('../lib/supabase', () => ({ isSupabaseConfigured: true, supabase: {} }))
+vi.mock('../lib/supabase', () => ({ isSupabaseConfigured: true, isOffline: false, supabase: {} }))
 vi.mock('../context/DataContext', () => ({
   useData: () => ({ objects, entries, today: '2027-01-13', addEntry, editEntry, addObject: vi.fn() }),
 }))

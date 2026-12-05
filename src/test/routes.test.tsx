@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import type { FakeState } from './fakeSupabase'
 
 const state = vi.hoisted(() => ({ session: null, tables: {} }) as FakeState)
-vi.mock("../lib/supabase", async () => ({ isSupabaseConfigured: true, supabase: (await import("./fakeSupabase")).makeFakeSupabase(state) }))
+vi.mock("../lib/supabase", async () => ({ isSupabaseConfigured: true, isOffline: false, supabase: (await import("./fakeSupabase")).makeFakeSupabase(state) }))
 
 // Recharts needs a sized container; jsdom has none
 vi.mock('recharts', async (orig) => {

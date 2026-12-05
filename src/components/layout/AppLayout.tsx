@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { LogOut, Menu, Plus, X } from 'lucide-react'
+import { isOffline } from '../../lib/supabase'
 import { NAV } from './nav'
 import { Logo } from './Logo'
 import { QuickAddContext } from './QuickAdd'
@@ -88,16 +89,16 @@ export function AppLayout() {
             <div className="grid size-8 shrink-0 place-items-center rounded-full border border-line-strong text-[11px] font-semibold text-muted">{initials}</div>
             <div className="hidden min-w-0 flex-1 lg:block">
               <p className="truncate text-[13px] font-medium">{name}</p>
-              {profile?.full_name && <p className="truncate text-[11px] text-faint">{user?.email}</p>}
+              {profile?.full_name && !isOffline && <p className="truncate text-[11px] text-faint">{user?.email}</p>}
             </div>
-            <button onClick={logout} className="hidden rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-fg lg:block" aria-label="Вийти" title="Вийти">
+            {!isOffline && <button onClick={logout} className="hidden rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-fg lg:block" aria-label="Вийти" title="Вийти">
               <LogOut className="size-4" />
-            </button>
+            </button>}
           </div>
         </aside>
 
         {/* Mobile top bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-bg/95 px-4 backdrop-blur-sm md:hidden">
+        <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b border-line bg-bg/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-sm md:hidden">
           <Logo className="text-[28px]" />
           <button
             onClick={() => setMenuOpen(true)}
@@ -168,10 +169,12 @@ export function AppLayout() {
                     {item.label}
                   </NavLink>
                 ))}
-                <button onClick={logout} className="flex h-12 items-center gap-3 rounded-md border border-line bg-surface-2 px-3 text-sm font-medium text-danger">
-                  <LogOut className="size-[18px]" />
-                  Вийти
-                </button>
+                {!isOffline && (
+                  <button onClick={logout} className="flex h-12 items-center gap-3 rounded-md border border-line bg-surface-2 px-3 text-sm font-medium text-danger">
+                    <LogOut className="size-[18px]" />
+                    Вийти
+                  </button>
+                )}
               </nav>
             </div>
           </div>

@@ -1,6 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import type { UserSettings } from '../types/db'
-import { Download, KeyRound, LogOut, Monitor, Moon, Sun } from 'lucide-react'
+import { Download, KeyRound, LogOut, Monitor, Moon, Sun, Upload } from 'lucide-react'
+import { isOffline } from '../lib/supabase'
+import { backupSummary, exportBackup, parseBackup, restoreBackup, type Backup } from '../services/backup'
+import { saveTextFile } from '../lib/download'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { useData } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 import { useTheme, type ThemePref } from '../context/ThemeContext'
@@ -42,7 +46,8 @@ function SettingsContent() {
           <ThemeSettings />
         </div>
         <ExportSettings />
-        <AccountSettings />
+        <BackupSettings />
+        {!isOffline && <AccountSettings />}
       </div>
     </div>
   )
@@ -192,7 +197,7 @@ function ProfileForm({ initial }: { initial: string }) {
         }}
       >
         <Input label="Ім'я" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-        <Input label="Email" value={user?.email ?? ''} disabled readOnly />
+        {!isOffline && <Input label="Email" value={user?.email ?? ''} disabled readOnly />}
         <div>
           <Button type="submit" variant="secondary" loading={saving}>
             Зберегти профіль
@@ -258,8 +263,91 @@ function ExportSettings() {
         ))}
       </ul>
       <p className="px-5 pt-1 pb-5 text-xs text-faint">
-        Дані зберігаються в базі Supabase. Інструкція з ручного резервного копіювання бази — у файлі docs/BACKUP.md репозиторію.
+        {isOffline ? 'Дані зберігаються тільки на цьому телефоні, без інтернету.' : 'Дані зберігаються в базі Supabase.'} Повну копію всіх даних можна зберегти нижче, у «Резервна копія».
       </p>
+    </Card>
+  )
+}
+
+function BackupSettings() {
+  const { user } = useAuth()
+  const { reload } = useData()
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<Backup | null>(null)
+  const save = async () => {
+    if (!user) return
+    setBusy(true)
+    try {
+      const b = await exportBackup(user.id)
+      await saveTextFile(`worktime-kopiia_${b.exported_at.slice(0, 10)}.json`, JSON.stringify(b), 'application/json')
+      const n = backupSummary(b)
+      toast.success(`Копію збережено: ${n.entries} записів годин, ${n.periods} періодів, ${n.payments} виплат`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const pick = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      setPending(parseBackup(await file.text()))
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+  const n = pending ? backupSummary(pending) : null
+  return (
+    <Card>
+      <CardHeader
+        title="Резервна копія"
+        subtitle={
+          isOffline
+            ? 'Усі дані одним файлом. Зберігайте копію регулярно: якщо телефон загубиться або застосунок видалити, дані можна повернути тільки з неї'
+            : 'Усі дані одним файлом. Ним же можна перенести дані в Android-застосунок і назад'
+        }
+      />
+      <div className="flex flex-wrap gap-2 p-5">
+        <Button variant="secondary" loading={busy} icon={<Download className="size-4" />} onClick={save}>
+          Зберегти копію
+        </Button>
+        <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-line bg-surface-2 px-3.5 py-2 text-sm font-medium hover:bg-surface-3">
+          <Upload className="size-4" />
+          Відновити з копії
+          <input
+            type="file"
+            accept="application/json,.json"
+            className="sr-only"
+            onChange={(e) => {
+              void pick(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
+        </label>
+      </div>
+      <ConfirmDialog
+        open={!!pending}
+        title="Відновити дані з копії?"
+        confirmLabel="Відновити"
+        message={
+          n && pending
+            ? `Копія від ${formatDate(pending.exported_at.slice(0, 10))}: ${n.objects} об'єктів, ${n.entries} записів годин, ${n.periods} періодів, ${n.payments} виплат, ${n.withdrawals} знять з фонду. Усі поточні дані ${isOffline ? 'на цьому телефоні' : 'в цьому акаунті'} буде замінено даними з копії.`
+            : ''
+        }
+        onClose={() => setPending(null)}
+        onConfirm={async () => {
+          if (!pending || !user) return
+          try {
+            await restoreBackup(user.id, pending)
+            await reload()
+            toast.success('Дані відновлено з копії')
+          } catch (e) {
+            toast.error((e as Error).message)
+          }
+          setPending(null)
+        }}
+      />
     </Card>
   )
 }

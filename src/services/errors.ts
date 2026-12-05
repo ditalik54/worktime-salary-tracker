@@ -1,3 +1,4 @@
+import { isOffline } from '../lib/supabase'
 /** Turn Supabase / network errors into clear Ukrainian messages. */
 export class AppError extends Error {
   constructor(message: string, cause?: unknown) {
@@ -17,7 +18,7 @@ export function toAppError(err: unknown, fallback = 'Не вдалося вик�
   if (err instanceof AppError) return err
   const e = (err ?? {}) as MaybePgError
   const msg = e.message ?? ''
-  if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(msg) || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+  if (!isOffline && (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(msg) || (typeof navigator !== 'undefined' && !navigator.onLine))) {
     return new AppError("Немає з'єднання з базою даних. Перевірте інтернет і спробуйте ще раз. Дані НЕ збережено.", err)
   }
   if (/Invalid login credentials/i.test(msg)) return new AppError('Невірний email або пароль', err)
