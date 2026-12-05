@@ -332,6 +332,25 @@ async function setStartDay(day) {
   out(`${before === mid && mid === after && before > 0 ? 'ok' : 'FAIL'} - payments survive both rebuilds (${before}/${mid}/${after})`)
 }
 
+// hours from a screenshot / pasted notes
+{
+  await page.goto(BASE + '/')
+  await page.getByRole('button', { name: 'Зі скріншота' }).first().click()
+  const dlg = page.getByRole('dialog').first()
+  await dlg.getByLabel('Текст').fill(['12:07 header noise', `${today.slice(8, 10)}.${today.slice(5, 7)}.${today.slice(2, 4)}. 9 Tim ЖК Сонячний`, '01.10.26. 11 Tim 7430 Lagmanen 230', '02.10.26. 10 tim 7430 Lagmanen', '05.10.26. 8'].join('\n'))
+  const rows = await dlg.locator('tbody tr').count()
+  const blocked = await dlg.getByRole('button', { name: 'Імпортувати' }).isDisabled()
+  await dlg.getByLabel(/Для рядків без об'єкта/).selectOption({ label: '7430 Lagmanen (новий)' })
+  const newObj = await dlg.getByLabel("Назва нового об'єкта 7430 Lagmanen").inputValue()
+  await dlg.getByRole('button', { name: 'Імпортувати' }).click()
+  await page.getByText(/Імпортовано: додано 3, нових об'єктів 1/).waitFor()
+  out(`${rows === 4 && blocked && newObj === '7430 Lagmanen' ? 'ok' : 'FAIL'} - import: 4 dated lines read, asks where to put hours without an object, merges «7430 Lagmanen 230», skips the day already recorded`)
+  await page.goto(BASE + '/time')
+  await page.waitForLoadState('networkidle')
+  const all = await page.getByText('7430 Lagmanen').count()
+  out(`${all >= 3 ? 'ok' : 'FAIL'} - imported days appear in Work Time (${all})`)
+}
+
 // responsive sweep
 const pages = ['/', '/time', '/objects', '/salary', '/statistics', '/payments', '/settings']
 for (const theme of ['dark', 'light']) {

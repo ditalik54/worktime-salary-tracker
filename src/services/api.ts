@@ -93,6 +93,13 @@ export async function createEntry(input: WorkEntryInput): Promise<WorkEntry> {
   return check(res, 'Не вдалося зберегти запис') as WorkEntry
 }
 
+/** Insert several entries in one request (all or nothing). */
+export async function createEntries(input: WorkEntryInput[]): Promise<void> {
+  if (!input.length) return
+  const res = await supabase.from('work_entries').insert(input).select('id')
+  if (res.error) throw toAppError(res.error, 'Не вдалося зберегти записи')
+}
+
 export async function updateEntry(id: string, input: WorkEntryInput): Promise<WorkEntry> {
   const res = await supabase.from('work_entries').update(input).eq('id', id).select().single()
   return check(res, 'Не вдалося оновити запис') as WorkEntry

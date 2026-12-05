@@ -2,6 +2,11 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
+// @ts-expect-error plain JS helper
+import { copyOcrAssets } from './scripts/copy-ocr-assets.mjs'
+
+// text recognition engine + language data, served by the site itself (public/ocr)
+copyOcrAssets()
 
 export default defineConfig({
   // '/' for Vercel/local; '/<repo>/' for GitHub Pages (set by the Pages workflow)

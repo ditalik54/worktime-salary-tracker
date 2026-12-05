@@ -40,6 +40,8 @@ interface DataState {
   addEntry(input: WorkEntryInput): Promise<void>
   editEntry(id: string, input: WorkEntryInput): Promise<void>
   removeEntry(id: string): Promise<void>
+  /** hours read from a screenshot / pasted notes: creates the new objects, replaces chosen days, adds the rest */
+  importEntries(input: ImportInput): Promise<{ added: number; replaced: number; objects: number }>
   addObject(input: WorkObjectInput): Promise<WorkObject>
   editObject(id: string, input: Partial<WorkObjectInput> & { status?: WorkObject['status'] }): Promise<void>
   saveSettings(input: SettingsInput): Promise<void>
@@ -55,6 +57,11 @@ interface DataState {
   saveReport(id: string, text: string | null): Promise<void>
   /** delete a period without payments; it is rebuilt from the entries with the current settings */
   removePeriod(id: string): Promise<void>
+}
+
+export interface ImportInput {
+  newObjects: string[]
+  rows: Array<{ work_date: string; hours: number; object: { id: string } | { newName: string }; replaceId?: string }>
 }
 
 const DataContext = createContext<DataState | null>(null)
@@ -237,6 +244,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
       async editEntry(id, input) {
         await api.updateEntry(id, input)
         await refreshEntriesAndPeriods()
+      },
+      async importEntries(input) {
+        const created = new Map<string, string>()
+        for (const name of input.newObjects) {
+          const o = await api.createObject({ name, address: null, description: null })
+          created.set(name, o.id)
+        }
+        if (created.size) setObjects(await api.listObjects())
+        const objectId = (o: ImportInput['rows'][number]['object']) => ('id' in o ? o.id : created.get(o.newName)!)
+        const toEntry = (r: ImportInput['rows'][number]) => ({ work_date: r.work_date, work_object_id: objectId(r.object), hours: r.hours, comment: null })
+        const replace = input.rows.filter((r) => r.replaceId)
+        for (const r of replace) await api.updateEntry(r.replaceId!, toEntry(r))
+        const add = input.rows.filter((r) => !r.replaceId)
+        await api.createEntries(add.map(toEntry))
+        await refreshEntriesAndPeriods()
+        return { added: add.length, replaced: replace.length, objects: created.size }
       },
       async removeEntry(id) {
         await api.deleteEntry(id)

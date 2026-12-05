@@ -35,3 +35,6 @@ supabase/.temp
 # test artefacts
 tests/e2e/shots
 coverage
+
+# copied from node_modules at build time (scripts/copy-ocr-assets.mjs)
+public/ocr

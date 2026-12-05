@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Clock, Download, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { Clock, Download, ImageUp, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { ImportHoursModal } from '../components/forms/ImportHoursModal'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import { useQuickAdd } from '../components/layout/QuickAdd'
@@ -41,6 +42,7 @@ function WorkTimeContent() {
   const [objectId, setObjectId] = useState('')
   const [toDelete, setToDelete] = useState<WorkEntry | null>(null)
   const [limit, setLimit] = useState(PAGE_DAYS)
+  const [importing, setImporting] = useState(false)
 
   const range = useMemo(() => {
     if (from || to) return { from: from || undefined, to: to || undefined }
@@ -80,6 +82,9 @@ function WorkTimeContent() {
           <>
             <Button variant="secondary" onClick={exportCsv} disabled={!filtered.length} icon={<Download className="size-4" />}>
               CSV
+            </Button>
+            <Button variant="secondary" onClick={() => setImporting(true)} icon={<ImageUp className="size-4" />}>
+              Зі скріншота
             </Button>
             <Button onClick={() => openEntry()} icon={<Plus className="size-4" />}>
               Додати години
@@ -195,6 +200,7 @@ function WorkTimeContent() {
         </div>
       )}
 
+      <ImportHoursModal open={importing} onClose={() => setImporting(false)} />
       <ConfirmDialog
         open={!!toDelete}
         title="Видалити запис?"

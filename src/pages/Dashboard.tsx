@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Building2, CalendarClock, CalendarDays, Clock, Coins, Landmark, Plus, Receipt, Settings2, Wallet } from 'lucide-react'
+import { ImageUp, ArrowRight, Building2, CalendarClock, CalendarDays, Clock, Coins, Landmark, Plus, Receipt, Settings2, Wallet } from 'lucide-react'
 import { TaxBreakdown, TaxStatusBadge } from '../components/tax/TaxBreakdown'
 import { periodView, viewManual } from '../lib/tax/view'
 import { useData } from '../context/DataContext'
@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext'
 import { useQuickAdd } from '../components/layout/QuickAdd'
 import { PageState } from '../components/PageState'
 import { PageHeader } from '../components/ui/PageHeader'
+import { ImportHoursModal } from '../components/forms/ImportHoursModal'
 import { StatCard } from '../components/ui/StatCard'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -36,10 +37,15 @@ function DashboardContent() {
   const now = useMemo(() => currentPeriod(today, rule, periods), [today, rule, periods])
   // '' = the current period; otherwise the start date of a stored period
   const [picked, setPicked] = useState('')
+  const [importing, setImporting] = useState(false)
   const pickedStored = picked ? periods.find((p) => p.period_start === picked) : undefined
-  const cur = pickedStored
-    ? { start: pickedStored.period_start, end: pickedStored.period_end, paymentDate: pickedStored.payment_date ?? now.paymentDate, stored: pickedStored }
-    : now
+  const cur = useMemo(
+    () =>
+      pickedStored
+        ? { start: pickedStored.period_start, end: pickedStored.period_end, paymentDate: pickedStored.payment_date ?? now.paymentDate, stored: pickedStored }
+        : now,
+    [pickedStored, now],
+  )
   const isNow = cur.start === now.start
   const periodOptions = useMemo(() => {
     const list = periods.map((p) => ({ start: p.period_start, end: p.period_end }))
@@ -107,9 +113,14 @@ function DashboardContent() {
           </>
         }
         actions={
-          <Button size="lg" onClick={() => openEntry()} icon={<Plus className="size-[18px]" />} className="w-full sm:w-auto">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <Button size="lg" variant="secondary" onClick={() => setImporting(true)} icon={<ImageUp className="size-[18px]" />} className="w-full sm:w-auto">
+              Зі скріншота
+            </Button>
+            <Button size="lg" onClick={() => openEntry()} icon={<Plus className="size-[18px]" />} className="w-full sm:w-auto">
             Додати години
-          </Button>
+            </Button>
+          </div>
         }
       />
 
@@ -271,6 +282,7 @@ function DashboardContent() {
           <p className="px-5 py-8 text-center text-sm text-muted">Записів ще немає</p>
         )}
       </Card>
+      <ImportHoursModal open={importing} onClose={() => setImporting(false)} />
     </div>
   )
 }
