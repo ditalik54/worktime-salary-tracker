@@ -2,6 +2,8 @@ import { supabase } from '../lib/supabase'
 import type { RealignPeriod, SyncPlan } from '../lib/payPeriodSync'
 import type { HistoryInsert, TaxPatch } from '../lib/taxSync'
 import type {
+  HolidayWithdrawal,
+  HolidayWithdrawalInput,
   PayPeriod,
   PaymentInput,
   Profile,
@@ -237,3 +239,25 @@ export async function insertTaxHistory(rows: HistoryInsert[]): Promise<void> {
 }
 
 export const listTaxCalculations = () => fetchAllRows<TaxCalculationRow>('tax_calculations', { column: 'calculated_at', ascending: false })
+
+// ---------- holiday pay fund withdrawals ----------
+/** Empty list when the table is not installed yet, so the rest of the app keeps working. */
+export async function listHolidayWithdrawals(): Promise<HolidayWithdrawal[]> {
+  const res = await supabase.from('holiday_withdrawals').select('*').order('taken_on', { ascending: false })
+  if (res.error) {
+    if (res.error.code === '42P01' || res.error.code === 'PGRST205') return []
+    throw toAppError(res.error, 'Не вдалося завантажити фонд відпускних')
+  }
+  return (res.data ?? []) as HolidayWithdrawal[]
+}
+
+export async function createHolidayWithdrawal(input: HolidayWithdrawalInput): Promise<void> {
+  const res = await supabase.from('holiday_withdrawals').insert(input).select('id')
+  if (res.error) throw toAppError(res.error, 'Не вдалося зберегти зняття з фонду')
+}
+
+export async function deleteHolidayWithdrawal(id: string): Promise<void> {
+  const res = await supabase.from('holiday_withdrawals').delete().eq('id', id).select('id')
+  if (res.error) throw toAppError(res.error, 'Не вдалося видалити запис')
+  if (!res.data?.length) throw toAppError(null, 'Запис не знайдено')
+}

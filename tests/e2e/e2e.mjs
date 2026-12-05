@@ -352,6 +352,14 @@ async function setStartDay(day) {
   await page.waitForTimeout(300)
   const hist = await page.locator('td', { hasText: /^\+/ }).count()
   out(`${hist >= 1 ? 'ok' : 'FAIL'} - holiday fund history lists the contributions (${hist})`)
+  await page.getByRole('button', { name: 'Взяти з фонду' }).first().click()
+  const wd = page.getByRole('dialog').first()
+  await wd.getByLabel('Сума').fill('10')
+  await wd.getByLabel('Коментар').fill('тест')
+  await wd.getByRole('button', { name: 'Зберегти' }).click()
+  await page.getByText(/Взято з фонду: 10,00/).waitFor()
+  const outRow = await page.locator('td', { hasText: /^−10,00/ }).count()
+  out(`${outRow ? 'ok' : 'FAIL'} - money taken from the holiday fund is recorded and lowers the balance`)
 }
 
 // hours from a screenshot / pasted notes

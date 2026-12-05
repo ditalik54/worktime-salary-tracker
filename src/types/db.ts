@@ -184,3 +184,16 @@ export type SettingsInput = Partial<{
   monthly_salary: number
   calc_mode: 'gross' | 'net'
 }>
+
+/** Money taken out of the Swedish holiday pay fund. */
+export interface HolidayWithdrawal {
+  id: string
+  user_id: string
+  country: string
+  currency: string
+  amount: Numeric
+  taken_on: string
+  comment: string | null
+  created_at: string
+}
+export type HolidayWithdrawalInput = Pick<HolidayWithdrawal, 'country' | 'currency' | 'taken_on' | 'comment'> & { amount: number }

@@ -20,6 +20,7 @@ import { Modal } from '../components/ui/Modal'
 import { Badge } from '../components/ui/Badge'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/Feedback'
+import { cn } from '../components/ui/cn'
 import { currentPeriod, payoutCents } from '../lib/selectors'
 import { calculateSalary, toScaled } from '../lib/money'
 import { formatCents, formatDate, formatHours, formatMoney, formatPeriod } from '../lib/format'
@@ -262,9 +263,11 @@ function SalaryContent() {
 }
 
 function HolidayCard() {
-  const { periods } = useData()
-  const balances = holidayBalances(periods)
+  const { periods, withdrawals, removeWithdrawal, today } = useData()
+  const toast = useToast()
+  const balances = holidayBalances(periods, withdrawals)
   const [showAll, setShowAll] = useState(false)
+  const [taking, setTaking] = useState<{ country: string; currency: string; max: number } | null>(null)
   return (
     <Card>
       <CardHeader
@@ -274,37 +277,82 @@ function HolidayCard() {
       <div className="grid gap-4 p-5 text-sm">
         {balances.length ? (
           balances.map((b) => {
-            const hist = holidayHistory(periods, b.country, b.currency).reverse()
-            const rows = showAll ? hist : hist.slice(0, 6)
+            const hist = holidayHistory(periods, b.country, b.currency, withdrawals).reverse()
+            const rows = showAll ? hist : hist.slice(0, 8)
             return (
-              <div key={b.country + b.currency} className="grid gap-2">
-                <div className="tabular flex items-baseline justify-between gap-3">
-                  <span className="text-muted">
-                    {getCountry(b.country)?.nameUk ?? b.country} · накопичено за {b.periods} період(и)
-                  </span>
-                  <span className="text-lg font-semibold">{formatCents(b.totalCents, b.currency)}</span>
-                </div>
+              <div key={b.country + b.currency} className="grid gap-3">
+                <p className="text-xs text-muted">{getCountry(b.country)?.nameUk ?? b.country}</p>
+                <dl className="tabular grid grid-cols-3 gap-2">
+                  <div className="rounded-lg bg-surface-2 px-3 py-2">
+                    <dt className="text-[11px] text-faint">Накопичено</dt>
+                    <dd className="font-semibold">{formatCents(b.totalCents, b.currency)}</dd>
+                  </div>
+                  <div className="rounded-lg bg-surface-2 px-3 py-2">
+                    <dt className="text-[11px] text-faint">Взято</dt>
+                    <dd className="font-semibold">{formatCents(b.takenCents, b.currency)}</dd>
+                  </div>
+                  <div className="rounded-lg bg-accent-soft px-3 py-2">
+                    <dt className="text-[11px] text-faint">Залишок у фонді</dt>
+                    <dd className="text-base font-semibold text-accent">{formatCents(b.remainingCents, b.currency)}</dd>
+                  </div>
+                </dl>
+                <Button variant="secondary" onClick={() => setTaking({ country: b.country, currency: b.currency, max: b.remainingCents })} disabled={b.remainingCents <= 0}>
+                  Взяти з фонду
+                </Button>
                 <table className="tabular w-full text-xs">
                   <thead className="text-faint">
                     <tr>
-                      <th className="py-1 text-left font-normal">Період</th>
-                      <th className="py-1 text-right font-normal">Офіц. брутто</th>
-                      <th className="py-1 text-right font-normal">Внесок</th>
+                      <th className="py-1 text-left font-normal">Період / дата</th>
+                      <th className="py-1 text-right font-normal">Сума</th>
                       <th className="py-1 text-right font-normal">Баланс</th>
+                      <th className="w-6" />
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((h) => (
-                      <tr key={h.periodId} className="border-t border-line">
-                        <td className="py-1.5">{formatPeriod(h.start, h.end)}</td>
-                        <td className="py-1.5 text-right">{formatCents(h.grossCents, b.currency)}</td>
-                        <td className="py-1.5 text-right text-accent">+{formatCents(h.contributionCents, b.currency)}</td>
+                      <tr key={h.kind + h.periodId} className="border-t border-line">
+                        <td className="py-1.5">
+                          {h.kind === 'in' ? (
+                            <>
+                              {formatPeriod(h.start, h.end)}
+                              <span className="block text-[11px] text-faint">13% від {formatCents(h.grossCents, b.currency)}</span>
+                            </>
+                          ) : (
+                            <>
+                              {formatDate(h.start)} · взято
+                              {h.comment && <span className="block text-[11px] text-faint">{h.comment}</span>}
+                            </>
+                          )}
+                        </td>
+                        <td className={cn('py-1.5 text-right', h.kind === 'in' ? 'text-accent' : 'text-danger')}>
+                          {h.kind === 'in' ? '+' : '−'}
+                          {formatCents(Math.abs(h.contributionCents), b.currency)}
+                        </td>
                         <td className="py-1.5 text-right">{formatCents(h.balanceCents, b.currency)}</td>
+                        <td className="py-1.5 text-right">
+                          {h.kind === 'out' && (
+                            <button
+                              type="button"
+                              aria-label="Видалити зняття"
+                              className="text-faint hover:text-danger"
+                              onClick={async () => {
+                                try {
+                                  await removeWithdrawal(h.periodId)
+                                  toast.success('Зняття видалено, баланс оновлено')
+                                } catch (e) {
+                                  toast.error((e as Error).message)
+                                }
+                              }}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                {hist.length > 6 && (
+                {hist.length > 8 && (
                   <Button variant="ghost" size="sm" onClick={() => setShowAll(!showAll)} className="justify-self-start">
                     {showAll ? 'Згорнути' : `Уся історія (${hist.length})`}
                   </Button>
@@ -316,7 +364,58 @@ function HolidayCard() {
           <p className="text-faint">Ще немає. Відпускні рахуються автоматично, коли країна роботи — Швеція.</p>
         )}
       </div>
+      {taking && <WithdrawModal fund={taking} today={today} onClose={() => setTaking(null)} />}
     </Card>
+  )
+}
+
+function WithdrawModal({ fund, today, onClose }: { fund: { country: string; currency: string; max: number }; today: string; onClose(): void }) {
+  const { addWithdrawal } = useData()
+  const toast = useToast()
+  const [amount, setAmount] = useState('')
+  const [date, setDate] = useState(today)
+  const [comment, setComment] = useState('')
+  const [busy, setBusy] = useState(false)
+  const value = parseMoney(amount)
+  const error = amount && (value === null || value <= 0) ? 'Вкажіть суму більшу за нуль' : value !== null && toScaled(value) > fund.max ? `У фонді лише ${formatCents(fund.max, fund.currency)}` : undefined
+  const save = async () => {
+    if (value === null || value <= 0 || error) return
+    setBusy(true)
+    try {
+      await addWithdrawal({ country: fund.country, currency: fund.currency, amount: value, taken_on: date, comment: comment.trim() || null })
+      toast.success(`Взято з фонду: ${formatCents(toScaled(value), fund.currency)}`)
+      onClose()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={busy}
+      size="sm"
+      title="Взяти з фонду відпускних"
+      description={`Зараз у фонді ${formatCents(fund.max, fund.currency)}`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            Скасувати
+          </Button>
+          <Button onClick={save} loading={busy} disabled={!amount || !!error}>
+            Зберегти
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-3">
+        <Input label="Сума" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} suffix={fund.currency} error={error} data-autofocus />
+        <Input label="Дата" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <Input label="Коментар" placeholder="напр. відпустка в липні" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} />
+      </div>
+    </Modal>
   )
 }
 

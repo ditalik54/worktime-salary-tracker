@@ -33,7 +33,7 @@ export default function Dashboard() {
 }
 
 function DashboardContent() {
-  const { entries, objects, periods, rule, today, rateSource, currency, profile } = useData()
+  const { entries, objects, periods, withdrawals, rule, today, rateSource, currency, profile } = useData()
   const { user } = useAuth()
   const { openEntry } = useQuickAdd()
 
@@ -56,10 +56,11 @@ function DashboardContent() {
     if (!list.some((p) => p.start === now.start)) list.push({ start: now.start, end: now.end })
     return list.sort((a, b) => (a.start < b.start ? 1 : -1))
   }, [periods, now])
-  const seFund = useMemo(
-    () => holidayBalances(periods).find((b) => b.country === 'SE' && b.currency === (cur.stored?.currency ?? currency))?.totalCents ?? 0,
-    [periods, cur, currency],
+  const seFundB = useMemo(
+    () => holidayBalances(periods, withdrawals).find((b) => b.country === 'SE' && b.currency === (cur.stored?.currency ?? currency)),
+    [periods, withdrawals, cur, currency],
   )
+  const seFund = seFundB?.remainingCents ?? 0
   const inPeriod = isNow ? 'у поточному періоді' : 'у вибраному періоді'
   const periodEntries = useMemo(() => entries.filter((e) => e.work_date >= cur.start && e.work_date <= cur.end), [entries, cur])
   const live = useMemo(() => totalsFor(periodEntries, rateSource), [periodEntries, rateSource])
@@ -173,7 +174,7 @@ function DashboardContent() {
       </section>
 
       {cur.stored?.work_country === 'SE' && (
-        <section aria-label="Швеція: зарплата, чорні години, фонд відпускних" className="mt-3 grid gap-3 sm:grid-cols-3">
+        <section aria-label="Швеція: зарплата, чорні години, фонд відпускних" className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3 [&>*]:min-w-0">
           <StatCard
             label="Зарплата на руки"
             value={formatMoney(cur.stored.net_salary, cur.stored.currency)}
@@ -191,7 +192,7 @@ function DashboardContent() {
           <StatCard
             label="Фонд відпускних"
             value={formatCents(seFund, cur.stored.currency)}
-            hint={`накопичено за весь час · цей період +${formatMoney(cur.stored.holiday_pay ?? 0, cur.stored.currency)}`}
+            hint={`залишок · взято ${formatCents(seFundB?.takenCents ?? 0, cur.stored.currency)} · період +${formatMoney(cur.stored.holiday_pay ?? 0, cur.stored.currency)}`}
             icon={<Landmark />}
             tone="accent"
           />

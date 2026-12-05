@@ -46,7 +46,7 @@ describe('holiday pay balance and payout', () => {
       P({ id: '2', period_start: '2026-02-01', holiday_pay: '130.50' }),
       P({ id: '3', period_start: '2026-03-01', work_country: 'PL', currency: 'PLN', holiday_pay: 0 }),
     ]
-    expect(holidayBalances(list)).toEqual([{ country: 'SE', currency: 'SEK', totalCents: 39050, periods: 2 }])
+    expect(holidayBalances(list)).toEqual([{ country: 'SE', currency: 'SEK', totalCents: 39050, periods: 2, takenCents: 0, remainingCents: 39050 }])
     expect(holidayBalanceUntil(list, list[0])).toBe(26000)
     expect(holidayBalanceUntil(list, list[1])).toBe(39050)
   })
@@ -60,6 +60,18 @@ describe('holiday pay balance and payout', () => {
     // an edited period changes its own contribution, nothing is added twice
     const edited = holidayHistory([feb, { ...jan, gross_salary: 6000, holiday_pay: 780 }], 'SE', 'SEK')
     expect(edited.map((x) => x.balanceCents)).toEqual([78000, 143000])
+  })
+
+  it('withdrawals reduce what is left, in date order', () => {
+    const jan = P({ id: 'j', period_start: '2026-01-10', period_end: '2026-02-09', gross_salary: 5000, holiday_pay: 650 })
+    const feb = P({ id: 'f', period_start: '2026-02-10', period_end: '2026-03-09', gross_salary: 5000, holiday_pay: 650 })
+    const w = [{ id: 'w', user_id: 'u', country: 'SE', currency: 'SEK', amount: 400, taken_on: '2026-02-20', comment: 'semester', created_at: '' }]
+    expect(holidayBalances([jan, feb], w)).toEqual([{ country: 'SE', currency: 'SEK', totalCents: 130000, periods: 2, takenCents: 40000, remainingCents: 90000 }])
+    expect(holidayHistory([jan, feb], 'SE', 'SEK', w).map((x) => [x.kind, x.contributionCents, x.balanceCents])).toEqual([
+      ['in', 65000, 65000],
+      ['out', -40000, 25000],
+      ['in', 65000, 90000],
+    ])
   })
 
   it('payout = net + black total; remaining uses it', () => {

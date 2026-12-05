@@ -19,7 +19,7 @@ import type { PayPeriod } from '../../types/db'
  * amounts straight away; nothing is saved until «Зберегти години».
  */
 export function PeriodSummary({ period, compact }: { period: PayPeriod; compact?: boolean }) {
-  const { periods } = useData()
+  const { periods, withdrawals } = useData()
   const c = period.currency
   const holiday = toScaled(period.holiday_rate ?? 0) > 0
   const rate = Number(period.holiday_rate ?? 0)
@@ -57,7 +57,10 @@ export function PeriodSummary({ period, compact }: { period: PayPeriod; compact?
         payoutCents: payoutCents(period),
       }
   const black = g.blackH > 0
-  const balance = holidayBalanceUntil(periods, period) - toScaled(period.holiday_pay ?? 0) + g.holidayCents
+  const taken = withdrawals
+    .filter((w) => w.country === period.work_country && w.currency === period.currency && w.taken_on <= period.period_end)
+    .reduce((a, w) => a + toScaled(w.amount), 0)
+  const balance = holidayBalanceUntil(periods, period) - toScaled(period.holiday_pay ?? 0) + g.holidayCents - taken
   const rows: Array<{ n: number; label: string; value: string; strong?: boolean; muted?: boolean; hide?: boolean }> = [
     { n: 0, label: 'Відпрацьовано годин', value: formatHoursH(g.workedH) },
     { n: 0.5, label: 'Офіційні години (без чорних)', value: formatHoursH(g.officialH), hide: monthly },
@@ -72,7 +75,7 @@ export function PeriodSummary({ period, compact }: { period: PayPeriod; compact?
     { n: 7, label: `Чорні: відпускні ${rate}% (від суми після податку)`, value: formatCents(g.blackHolidayCents, c), muted: !black, hide: !holiday },
     { n: 8, label: holiday ? 'Чорні: до виплати (з відпускними)' : 'Чорні години разом', value: formatCents(g.blackTotalCents, c), muted: !black, strong: se && black },
     { n: 9, label: 'Фактично отримано за період', value: formatCents(g.payoutCents, c), strong: true },
-    { n: 10, label: `Накопичені відпускні ${rate}% (баланс)`, value: formatCents(balance, c), hide: !holiday },
+    { n: 10, label: `Фонд відпускних ${rate}% на кінець періоду`, value: formatCents(balance, c), hide: !holiday },
   ]
   return (
     <div className={cn('grid gap-4', !compact && 'lg:grid-cols-[1fr_16rem]')}>

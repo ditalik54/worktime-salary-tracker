@@ -8,6 +8,8 @@ import { historyRow, manualHistoryRow, planTaxUpdates } from '../lib/taxSync'
 import type { PeriodRule } from '../lib/periods'
 import type { RateSource } from '../lib/stats'
 import type {
+  HolidayWithdrawal,
+  HolidayWithdrawalInput,
   PayPeriod,
   PaymentInput,
   Profile,
@@ -31,6 +33,8 @@ interface DataState {
   periods: PayPeriod[]
   payments: SalaryPayment[]
   taxCalcs: TaxCalculationRow[]
+  /** money taken out of the holiday pay fund */
+  withdrawals: HolidayWithdrawal[]
   rule: PeriodRule
   rateSource: RateSource
   currency: string
@@ -45,6 +49,8 @@ interface DataState {
   addObject(input: WorkObjectInput): Promise<WorkObject>
   /** delete an object; its hours move to `moveTo` or are deleted with it */
   removeObject(id: string, moveTo: string | null): Promise<void>
+  addWithdrawal(input: HolidayWithdrawalInput): Promise<void>
+  removeWithdrawal(id: string): Promise<void>
   editObject(id: string, input: Partial<WorkObjectInput> & { status?: WorkObject['status'] }): Promise<void>
   saveSettings(input: SettingsInput): Promise<void>
   saveProfile(fullName: string): Promise<void>
@@ -80,6 +86,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [periods, setPeriods] = useState<PayPeriod[]>([])
   const [payments, setPayments] = useState<SalaryPayment[]>([])
   const [taxCalcs, setTaxCalcs] = useState<TaxCalculationRow[]>([])
+  const [withdrawals, setWithdrawals] = useState<HolidayWithdrawal[]>([])
   const [today, setToday] = useState(() => todayISO())
   const syncing = useRef<Promise<void> | null>(null)
 
@@ -171,7 +178,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setLoading(true)
     setError(null)
     try {
-      const [p, s, o, e, per, pay, calcs] = await Promise.all([
+      const [p, s, o, e, per, pay, calcs, wd] = await Promise.all([
         api.getProfile(userId),
         api.getSettings(userId),
         api.listObjects(),
@@ -179,7 +186,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
         api.listPeriods(),
         api.listPayments(),
         api.listTaxCalculations(),
+        api.listHolidayWithdrawals(),
       ])
+      setWithdrawals(wd)
       setProfile(p)
       setSettings(s)
       setObjects(o)
@@ -230,6 +239,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       periods,
       payments,
       taxCalcs,
+      withdrawals,
       rule,
       today,
       currency: settings?.currency ?? 'PLN',
@@ -271,6 +281,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const o = await api.createObject(input)
         setObjects((list) => [...list, o])
         return o
+      },
+      async addWithdrawal(input) {
+        await api.createHolidayWithdrawal(input)
+        setWithdrawals(await api.listHolidayWithdrawals())
+      },
+      async removeWithdrawal(id) {
+        await api.deleteHolidayWithdrawal(id)
+        setWithdrawals(await api.listHolidayWithdrawals())
       },
       async removeObject(id, moveTo) {
         await api.deleteObject(id, moveTo)
@@ -339,7 +357,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setTaxCalcs(await api.listTaxCalculations())
       },
     }
-  }, [loading, error, profile, settings, objects, entries, periods, payments, taxCalcs, today, reload, refreshEntriesAndPeriods, refreshPaymentsAndPeriods, runSync, userId])
+  }, [loading, error, profile, settings, objects, entries, periods, payments, taxCalcs, withdrawals, today, reload, refreshEntriesAndPeriods, refreshPaymentsAndPeriods, runSync, userId])
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
 }
