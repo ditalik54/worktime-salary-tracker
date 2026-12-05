@@ -40,7 +40,7 @@ describe('planPayPeriodSync', () => {
       { id: 'cur', period_start: '2027-02-10', period_end: '2027-03-09', hourly_rate_snapshot: '30.00', tax_percentage_snapshot: '12.00', currency: 'PLN', is_finalized: false, payment_date: '2027-03-25' },
     ]
     const plan = planPayPeriodSync(['2027-02-15'], '2027-02-20', settings, stored)
-    expect(plan).toEqual({ inserts: [], finalize: [], updateSnapshot: [] })
+    expect(plan).toEqual({ inserts: [], finalize: [], updateSnapshot: [], relocate: [] })
   })
 
   it('creates future periods for future-dated entries as open', () => {
@@ -55,6 +55,20 @@ describe('planPayPeriodSync', () => {
 describe('planPayPeriodSync — tax snapshot', () => {
   const rule = { startDay: 10, paymentDay: 25 }
   const tax = { work_country: 'PL', tax_residence: 'PL', contract_type: 'employment', tax_year: null, tax_params: { pit2: true }, pay_basis: 'hourly' as const, monthly_salary_snapshot: 0 }
+  it('country or currency changed: closed and past periods move to the new country and currency', () => {
+    const se = { work_country: 'SE', tax_residence: 'SE', contract_type: 'employment', tax_params: { table: 33 } }
+    const stored: StoredPeriodLike[] = [
+      { id: 'closed', period_start: '2026-10-10', period_end: '2026-11-09', hourly_rate_snapshot: 2600, tax_percentage_snapshot: 0, currency: 'SEK', is_finalized: true, payment_date: '2026-11-25', ...se },
+      { id: 'past', period_start: '2026-11-10', period_end: '2026-12-09', hourly_rate_snapshot: 2600, tax_percentage_snapshot: 0, currency: 'SEK', is_finalized: false, payment_date: '2026-12-25', ...se },
+      { id: 'same', period_start: '2026-09-10', period_end: '2026-10-09', hourly_rate_snapshot: 30, tax_percentage_snapshot: 0, currency: 'PLN', is_finalized: true, payment_date: '2026-10-25', ...tax },
+    ]
+    const plan = planPayPeriodSync([], '2026-12-15', { hourlyRate: 2600, taxPercentage: 0, currency: 'PLN', rule, tax }, stored)
+    expect(plan.relocate.map((r) => [r.id, r.was_finalized, r.currency, r.work_country, r.contract_type])).toEqual([
+      ['closed', true, 'PLN', 'PL', 'employment'],
+      ['past', false, 'PLN', 'PL', 'employment'],
+    ])
+    expect(plan.finalize).toEqual(['past'])
+  })
   it('new periods get the tax settings; finalized periods are left alone', () => {
     const stored = [
       { id: 'old', period_start: '2026-04-10', period_end: '2026-05-09', hourly_rate_snapshot: 30, tax_percentage_snapshot: 0, currency: 'PLN', is_finalized: true, payment_date: '2026-05-25', contract_type: 'manual' },

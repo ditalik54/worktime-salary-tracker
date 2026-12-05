@@ -78,6 +78,12 @@ export interface SyncPlan {
   finalize: string[]
   /** open (current/future) periods whose snapshot should follow the current settings */
   updateSnapshot: Array<{ id: string; hourly_rate_snapshot: number; tax_percentage_snapshot: number; currency: string } & TaxSnapshot>
+  /**
+   * closed or past periods whose country or currency differs from the settings: they move to
+   * the new country and currency (amounts are not converted, the rate keeps its number) and
+   * their taxes are recalculated under the new country's rules
+   */
+  relocate: Array<{ id: string; was_finalized: boolean; currency: string } & Pick<TaxSnapshot, 'work_country' | 'tax_residence' | 'contract_type' | 'tax_year' | 'tax_params'>>
 }
 
 /**
@@ -96,12 +102,25 @@ export function planPayPeriodSync(
   settings: CurrentSettings,
   stored: StoredPeriodLike[],
 ): SyncPlan {
-  const plan: SyncPlan = { inserts: [], finalize: [], updateSnapshot: [] }
+  const plan: SyncPlan = { inserts: [], finalize: [], updateSnapshot: [], relocate: [] }
   const rate = toScaled(settings.hourlyRate) / 100
   const tax = toScaled(settings.taxPercentage) / 100
   const snap = settings.tax ?? MANUAL_SNAPSHOT
 
   for (const s of stored) {
+    const closed = s.is_finalized || s.period_end < today
+    if (closed && settings.tax && ((s.work_country && s.work_country !== snap.work_country) || s.currency !== settings.currency)) {
+      plan.relocate.push({
+        id: s.id,
+        was_finalized: s.is_finalized,
+        currency: settings.currency,
+        work_country: snap.work_country,
+        tax_residence: snap.tax_residence,
+        contract_type: snap.contract_type,
+        tax_year: snap.tax_year,
+        tax_params: snap.tax_params,
+      })
+    }
     if (s.is_finalized) continue
     if (s.period_end < today) {
       plan.finalize.push(s.id)
@@ -152,7 +171,7 @@ export function planPayPeriodSync(
 }
 
 export function isPlanEmpty(plan: SyncPlan): boolean {
-  return plan.inserts.length === 0 && plan.finalize.length === 0 && plan.updateSnapshot.length === 0
+  return plan.inserts.length === 0 && plan.finalize.length === 0 && plan.updateSnapshot.length === 0 && plan.relocate.length === 0
 }
 
 /**

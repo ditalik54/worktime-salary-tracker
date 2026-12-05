@@ -134,6 +134,20 @@ export async function deleteEntry(id: string): Promise<void> {
 export const listPeriods = () => fetchAllRows<PayPeriod>('pay_periods', { column: 'period_start', ascending: false })
 
 export async function applySyncPlan(plan: SyncPlan): Promise<void> {
+  // country or currency changed: closed periods are re-opened for a moment, moved to the new
+  // country and currency, and closed again; the tax rule is picked again for the new country
+  for (const r of plan.relocate) {
+    const { id, was_finalized, ...fields } = r
+    if (was_finalized) {
+      const open = await supabase.from('pay_periods').update({ is_finalized: false }).eq('id', id)
+      if (open.error) throw toAppError(open.error, 'Не вдалося відкрити період')
+    }
+    const res = await supabase
+      .from('pay_periods')
+      .update({ ...fields, tax_rule_version: null, tax_breakdown: null, tax_status: 'stale', is_finalized: was_finalized })
+      .eq('id', id)
+    if (res.error) throw toAppError(res.error, 'Не вдалося перенести період на нову країну')
+  }
   if (plan.finalize.length) {
     const res = await supabase.from('pay_periods').update({ is_finalized: true }).in('id', plan.finalize)
     if (res.error) throw toAppError(res.error, 'Не вдалося закрити період')
