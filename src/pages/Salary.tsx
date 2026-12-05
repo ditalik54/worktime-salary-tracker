@@ -282,59 +282,57 @@ function HolidayCard() {
             return (
               <div key={b.country + b.currency} className="grid gap-3">
                 <p className="text-xs text-muted">{getCountry(b.country)?.nameUk ?? b.country}</p>
-                <dl className="tabular grid grid-cols-3 gap-2">
-                  <div className="rounded-lg bg-surface-2 px-3 py-2">
+                <div className="tabular rounded-xl bg-accent-soft px-4 py-3">
+                  <p className="text-xs text-muted">Залишок у фонді</p>
+                  <p className="mt-0.5 whitespace-nowrap text-2xl font-semibold text-accent">{formatCents(b.remainingCents, b.currency)}</p>
+                </div>
+                <dl className="tabular grid grid-cols-2 gap-2">
+                  <div className="min-w-0 rounded-lg bg-surface-2 px-3 py-2">
                     <dt className="text-[11px] text-faint">Накопичено</dt>
-                    <dd className="font-semibold">{formatCents(b.totalCents, b.currency)}</dd>
+                    <dd className="truncate font-semibold">{formatCents(b.totalCents, b.currency)}</dd>
                   </div>
-                  <div className="rounded-lg bg-surface-2 px-3 py-2">
+                  <div className="min-w-0 rounded-lg bg-surface-2 px-3 py-2">
                     <dt className="text-[11px] text-faint">Взято</dt>
-                    <dd className="font-semibold">{formatCents(b.takenCents, b.currency)}</dd>
-                  </div>
-                  <div className="rounded-lg bg-accent-soft px-3 py-2">
-                    <dt className="text-[11px] text-faint">Залишок у фонді</dt>
-                    <dd className="text-base font-semibold text-accent">{formatCents(b.remainingCents, b.currency)}</dd>
+                    <dd className="truncate font-semibold">{formatCents(b.takenCents, b.currency)}</dd>
                   </div>
                 </dl>
                 <Button variant="secondary" onClick={() => setTaking({ country: b.country, currency: b.currency, max: b.remainingCents })} disabled={b.remainingCents <= 0}>
                   Взяти з фонду
                 </Button>
-                <table className="tabular w-full text-xs">
-                  <thead className="text-faint">
-                    <tr>
-                      <th className="py-1 text-left font-normal">Період / дата</th>
-                      <th className="py-1 text-right font-normal">Сума</th>
-                      <th className="py-1 text-right font-normal">Баланс</th>
-                      <th className="w-6" />
-                    </tr>
-                  </thead>
-                  <tbody>
+                <div className="tabular text-xs">
+                  <div className="flex justify-between border-b border-line pb-1.5 text-faint">
+                    <span>Історія</span>
+                    <span>Сума · баланс</span>
+                  </div>
+                  <ul className="divide-y divide-line">
                     {rows.map((h) => (
-                      <tr key={h.kind + h.periodId} className="border-t border-line">
-                        <td className="py-1.5">
+                      <li key={h.kind + h.periodId} className="flex items-start justify-between gap-3 py-2">
+                        <div className="min-w-0">
                           {h.kind === 'in' ? (
                             <>
-                              {formatPeriod(h.start, h.end)}
-                              <span className="block text-[11px] text-faint">13% від {formatCents(h.grossCents, b.currency)}</span>
+                              <p className="whitespace-nowrap">{formatPeriod(h.start, h.end)}</p>
+                              <p className="text-[11px] text-faint">13% від {formatCents(h.grossCents, b.currency)}</p>
                             </>
                           ) : (
                             <>
-                              {formatDate(h.start)} · взято
-                              {h.comment && <span className="block text-[11px] text-faint">{h.comment}</span>}
+                              <p className="whitespace-nowrap">{formatDate(h.start)} · взято</p>
+                              {h.comment && <p className="truncate text-[11px] text-faint">{h.comment}</p>}
                             </>
                           )}
-                        </td>
-                        <td className={cn('py-1.5 text-right', h.kind === 'in' ? 'text-accent' : 'text-danger')}>
-                          {h.kind === 'in' ? '+' : '−'}
-                          {formatCents(Math.abs(h.contributionCents), b.currency)}
-                        </td>
-                        <td className="py-1.5 text-right">{formatCents(h.balanceCents, b.currency)}</td>
-                        <td className="py-1.5 text-right">
+                        </div>
+                        <div className="flex shrink-0 items-start gap-2">
+                          <div className="text-right">
+                            <p className={cn('whitespace-nowrap font-medium', h.kind === 'in' ? 'text-accent' : 'text-danger')}>
+                              {h.kind === 'in' ? '+' : '−'}
+                              {formatCents(Math.abs(h.contributionCents), b.currency)}
+                            </p>
+                            <p className="whitespace-nowrap text-[11px] text-faint">баланс {formatCents(h.balanceCents, b.currency)}</p>
+                          </div>
                           {h.kind === 'out' && (
                             <button
                               type="button"
                               aria-label="Видалити зняття"
-                              className="text-faint hover:text-danger"
+                              className="mt-0.5 text-faint hover:text-danger"
                               onClick={async () => {
                                 try {
                                   await removeWithdrawal(h.periodId)
@@ -347,11 +345,11 @@ function HolidayCard() {
                               <Trash2 className="size-3.5" />
                             </button>
                           )}
-                        </td>
-                      </tr>
+                        </div>
+                      </li>
                     ))}
-                  </tbody>
-                </table>
+                  </ul>
+                </div>
                 {hist.length > 8 && (
                   <Button variant="ghost" size="sm" onClick={() => setShowAll(!showAll)} className="justify-self-start">
                     {showAll ? 'Згорнути' : `Уся історія (${hist.length})`}

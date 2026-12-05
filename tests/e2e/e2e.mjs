@@ -350,7 +350,7 @@ async function setStartDay(day) {
   await page.goto(BASE + '/salary')
   await page.getByText('Фонд відпускних 13%', { exact: true }).first().waitFor()
   await page.waitForTimeout(300)
-  const hist = await page.locator('td', { hasText: /^\+/ }).count()
+  const hist = await page.locator('li p', { hasText: /^\+/ }).count()
   out(`${hist >= 1 ? 'ok' : 'FAIL'} - holiday fund history lists the contributions (${hist})`)
   await page.getByRole('button', { name: 'Взяти з фонду' }).first().click()
   const wd = page.getByRole('dialog').first()
@@ -358,8 +358,9 @@ async function setStartDay(day) {
   await wd.getByLabel('Коментар').fill('тест')
   await wd.getByRole('button', { name: 'Зберегти' }).click()
   await page.getByText(/Взято з фонду: 10,00/).waitFor()
-  const outRow = await page.locator('td', { hasText: /^−10,00/ }).count()
+  const outRow = await page.locator('li p', { hasText: /^−10,00/ }).count()
   out(`${outRow ? 'ok' : 'FAIL'} - money taken from the holiday fund is recorded and lowers the balance`)
+  await page.getByText('Фонд відпускних 13%', { exact: true }).first().locator('xpath=ancestor::*[contains(@class,"rounded")][1]').screenshot({ path: 'tests/e2e/shots/holiday-fund.png' }).catch(() => {})
 }
 
 // hours from a screenshot / pasted notes
