@@ -13,8 +13,8 @@ import { EmptyState } from '../components/ui/Feedback'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { Badge } from '../components/ui/Badge'
 import { filterEntries, groupByDay, totalsFor } from '../lib/stats'
-import { formatCents, formatDate, formatHoursH, formatMonthKey, pluralUk, weekdayShort } from '../lib/format'
-import { monthKey, monthRange } from '../lib/dates'
+import { formatCents, formatDate, formatHoursH, formatPeriod, pluralUk, weekdayShort } from '../lib/format'
+import { currentPeriod } from '../lib/selectors'
 import { toScaled } from '../lib/money'
 import { downloadCsv } from '../lib/csv'
 import { entriesCsv } from '../lib/exports'
@@ -31,11 +31,11 @@ export default function WorkTime() {
 }
 
 function WorkTimeContent() {
-  const { entries, objects, today, removeEntry, rateSource, currency } = useData()
+  const { entries, objects, periods, rule, today, removeEntry, rateSource, currency } = useData()
   const { openEntry } = useQuickAdd()
   const toast = useToast()
   const [search, setSearch] = useState('')
-  // all entries by default; a month narrows the list
+  // all entries by default; a pay period narrows the list (value: 'start|end')
   const [month, setMonth] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
@@ -47,7 +47,8 @@ function WorkTimeContent() {
   const range = useMemo(() => {
     if (from || to) return { from: from || undefined, to: to || undefined }
     if (month) {
-      const r = monthRange(month)
+      const [start, end] = month.split('|')
+      const r = { start, end }
       return { from: r.start, to: r.end }
     }
     return {}
@@ -58,7 +59,12 @@ function WorkTimeContent() {
   const totals = useMemo(() => totalsFor(filtered, rateSource), [filtered, rateSource])
   const objName = useMemo(() => new Map(objects.map((o) => [o.id, o])), [objects])
   const hasFilters = Boolean(search || objectId || from || to || month)
-  const months = useMemo(() => [...new Set([monthKey(today), ...entries.map((e) => monthKey(e.work_date))])].sort().reverse(), [entries, today])
+  const months = useMemo(() => {
+    const now = currentPeriod(today, rule, periods)
+    const list = periods.map((p) => ({ start: p.period_start, end: p.period_end }))
+    if (!list.some((p) => p.start === now.start)) list.push({ start: now.start, end: now.end })
+    return list.sort((a, b) => (a.start < b.start ? 1 : -1)).map((p) => ({ value: `${p.start}|${p.end}`, label: formatPeriod(p.start, p.end) + (p.start === now.start ? ' · поточний' : '') }))
+  }, [periods, rule, today])
 
   const reset = () => {
     setSearch('')
@@ -69,7 +75,7 @@ function WorkTimeContent() {
   }
 
   const exportCsv = () => {
-    const label = from || to ? `${from || 'start'}_${to || 'end'}` : month || 'all'
+    const label = from || to ? `${from || 'start'}_${to || 'end'}` : month ? month.replace('|', '_') : 'all'
     downloadCsv(`robochi-hodyny_${label}.csv`, entriesCsv(filtered, objects))
   }
 
@@ -100,7 +106,7 @@ function WorkTimeContent() {
             <Search className="pointer-events-none absolute bottom-3 left-3 size-4 text-faint" />
           </div>
           <Select
-            label="Місяць"
+            label="Період"
             value={month}
             onChange={(e) => {
               setMonth(e.target.value)
@@ -108,10 +114,10 @@ function WorkTimeContent() {
               setTo('')
             }}
           >
-            <option value="">Усі місяці</option>
+            <option value="">Усі періоди</option>
             {months.map((m) => (
-              <option key={m} value={m}>
-                {formatMonthKey(m)}
+              <option key={m.value} value={m.value}>
+                {m.label}
               </option>
             ))}
           </Select>
@@ -143,7 +149,7 @@ function WorkTimeContent() {
           <EmptyState
             icon={<Clock className="size-5" />}
             title={entries.length ? 'Нічого не знайдено' : 'Записів ще немає'}
-            text={entries.length ? `Немає записів${month && !from && !to ? ` за ${formatMonthKey(month).toLowerCase()}` : ''} з такими фільтрами.` : 'Додайте перші відпрацьовані години.'}
+            text={entries.length ? `Немає записів${month && !from && !to ? ` за період ${formatPeriod(month.split('|')[0], month.split('|')[1])}` : ''} з такими фільтрами.` : 'Додайте перші відпрацьовані години.'}
             action={entries.length ? <Button variant="secondary" onClick={reset}>Скинути фільтри</Button> : <Button onClick={() => openEntry()} icon={<Plus className="size-4" />}>Додати години</Button>}
           />
         </Card>

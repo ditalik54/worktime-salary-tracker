@@ -111,8 +111,8 @@ out('ok - data survives reload')
 await page.goto(BASE + '/time')
 await page.getByText('Разом за день').first().waitFor()
 {
-  const m = await page.getByLabel('Місяць').inputValue()
-  out(`${m === '' && (await page.getByText('19,5 год').count()) ? 'ok' : 'FAIL'} - Work Time shows all months by default (19.5h in total)`)
+  const m = await page.getByLabel('Період', { exact: true }).inputValue()
+  out(`${m === '' && (await page.getByText('19,5 год').count()) ? 'ok' : 'FAIL'} - Work Time shows all periods by default (19.5h in total)`)
 }
 
 // payments: advance then mark paid
