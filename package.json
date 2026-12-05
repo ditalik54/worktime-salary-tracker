@@ -15,7 +15,7 @@
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "test:integration": "vitest run tests/integration",
     "test:e2e": "node tests/e2e/e2e.mjs",
-    "build:android": "VITE_OFFLINE=1 vite build --outDir dist-android --emptyOutDir && cap sync android"
+    "build:android": "VITE_OFFLINE=1 vite build --outDir dist-android --emptyOutDir && node scripts/fix-android-assets.mjs dist-android && cap sync android"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.0",
