@@ -119,6 +119,20 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* iOS Safari gives date inputs an intrinsic width that overflows narrow screens; keep them inside their column */
+input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+input[type='date']::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.5em;
+}
 input[type='date']::-webkit-calendar-picker-indicator {
   opacity: 0.6;
   cursor: pointer;
