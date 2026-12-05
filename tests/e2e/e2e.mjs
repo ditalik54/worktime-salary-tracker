@@ -365,6 +365,30 @@ async function setStartDay(day) {
   out(`${all >= 3 ? 'ok' : 'FAIL'} - imported days appear in Work Time (${all})`)
 }
 
+// objects: search, created-date filter, delete with hours moved
+{
+  await page.goto(BASE + '/objects')
+  await page.getByLabel('Пошук').fill('lagman')
+  await page.waitForTimeout(200)
+  const shown = await page.locator('h3').allInnerTexts()
+  await page.getByLabel('Створено до').fill('2000-01-01')
+  await page.waitForTimeout(200)
+  const none = await page.getByText('Нічого не знайдено').count()
+  await page.getByRole('button', { name: 'Скинути' }).click()
+  out(`${shown.length === 1 && shown[0] === '7430 Lagmanen' && none ? 'ok' : 'FAIL'} - objects: search by name and created-date filter (${shown.join(', ')})`)
+  const before = await page.getByText('Склад Mokotów').count()
+  await page.getByRole('button', { name: 'Видалити Склад Mokotów' }).click()
+  const dlg = page.getByRole('dialog').first()
+  await dlg.getByLabel('Перенести на', { exact: true }).selectOption({ label: 'ЖК Сонячний' })
+  await dlg.getByRole('button', { name: 'Перенести і видалити' }).click()
+  await page.getByText(/перенесено на «ЖК Сонячний»/).waitFor()
+  const after = await page.getByRole('heading', { name: 'Склад Mokotów' }).count()
+  await page.goto(BASE + '/time')
+  await page.waitForLoadState('networkidle')
+  const moved = await page.getByText('Склад Mokotów').count()
+  out(`${before && !after && !moved ? 'ok' : 'FAIL'} - object deleted, its hours moved to another object`)
+}
+
 // responsive sweep
 const pages = ['/', '/time', '/objects', '/salary', '/statistics', '/payments', '/settings']
 for (const theme of ['dark', 'light']) {

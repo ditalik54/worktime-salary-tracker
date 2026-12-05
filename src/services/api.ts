@@ -85,6 +85,23 @@ export async function updateObject(id: string, input: Partial<WorkObjectInput> &
   return check(res, "Не вдалося оновити об'єкт") as WorkObject
 }
 
+/**
+ * Delete an object. Its hours are first moved to another object (moveTo) or deleted
+ * together with it; only then the object itself is removed.
+ */
+export async function deleteObject(id: string, moveTo: string | null): Promise<void> {
+  if (moveTo) {
+    const mv = await supabase.from('work_entries').update({ work_object_id: moveTo }).eq('work_object_id', id)
+    if (mv.error) throw toAppError(mv.error, 'Не вдалося перенести години')
+  } else {
+    const del = await supabase.from('work_entries').delete().eq('work_object_id', id)
+    if (del.error) throw toAppError(del.error, "Не вдалося видалити години об'єкта")
+  }
+  const res = await supabase.from('work_objects').delete().eq('id', id).select('id')
+  if (res.error) throw toAppError(res.error, "Не вдалося видалити об'єкт")
+  if (!res.data?.length) throw toAppError(null, "Об'єкт не знайдено або вже видалено")
+}
+
 // ---------- work entries ----------
 export const listEntries = () => fetchAllRows<WorkEntry>('work_entries', { column: 'work_date', ascending: false })
 

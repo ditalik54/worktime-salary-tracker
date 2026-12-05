@@ -43,6 +43,8 @@ interface DataState {
   /** hours read from a screenshot / pasted notes: creates the new objects, replaces chosen days, adds the rest */
   importEntries(input: ImportInput): Promise<{ added: number; replaced: number; objects: number }>
   addObject(input: WorkObjectInput): Promise<WorkObject>
+  /** delete an object; its hours move to `moveTo` or are deleted with it */
+  removeObject(id: string, moveTo: string | null): Promise<void>
   editObject(id: string, input: Partial<WorkObjectInput> & { status?: WorkObject['status'] }): Promise<void>
   saveSettings(input: SettingsInput): Promise<void>
   saveProfile(fullName: string): Promise<void>
@@ -269,6 +271,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const o = await api.createObject(input)
         setObjects((list) => [...list, o])
         return o
+      },
+      async removeObject(id, moveTo) {
+        await api.deleteObject(id, moveTo)
+        setObjects(await api.listObjects())
+        await refreshEntriesAndPeriods()
       },
       async editObject(id, input) {
         const o = await api.updateObject(id, input)

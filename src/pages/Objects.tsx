@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Archive, ArchiveRestore, Building2, Download, MapPin, Pencil, Plus } from 'lucide-react'
+import { Archive, ArchiveRestore, Building2, Download, MapPin, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { Input, Select } from '../components/ui/Field'
+import { normName } from '../lib/importHours'
+import { DeleteObjectModal } from '../components/forms/DeleteObjectModal'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import { PageState } from '../components/PageState'
@@ -31,6 +34,7 @@ function ObjectsContent() {
   const { objects, entries, today, editObject, rateSource } = useData()
   const toast = useToast()
   const [tab, setTab] = useState<'active' | 'archived'>('active')
+  const [deleting, setDeleting] = useState<WorkObject | null>(null)
   const [editing, setEditing] = useState<WorkObject | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [archiving, setArchiving] = useState<WorkObject | null>(null)
@@ -50,7 +54,27 @@ function ObjectsContent() {
     return map
   }, [entries, today])
 
-  const list = objects.filter((o) => o.status === tab)
+  const [query, setQuery] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [sort, setSort] = useState<'new' | 'old' | 'name' | 'hours'>('new')
+  const filtering = Boolean(query || from || to)
+  const list = useMemo(() => {
+    const q = normName(query)
+    return objects
+      .filter((o) => o.status === tab)
+      .filter((o) => !q || normName(`${o.name} ${o.address ?? ''}`).includes(q))
+      .filter((o) => (!from || o.created_at.slice(0, 10) >= from) && (!to || o.created_at.slice(0, 10) <= to))
+      .sort((a, b) =>
+        sort === 'name'
+          ? a.name.localeCompare(b.name, 'uk', { numeric: true })
+          : sort === 'hours'
+            ? (stats.get(b.id)?.total ?? 0) - (stats.get(a.id)?.total ?? 0)
+            : sort === 'old'
+              ? a.created_at.localeCompare(b.created_at)
+              : b.created_at.localeCompare(a.created_at),
+      )
+  }, [objects, tab, query, from, to, sort, stats])
   const counts = { active: objects.filter((o) => o.status === 'active').length, archived: objects.filter((o) => o.status === 'archived').length }
 
   const toggleArchive = async (o: WorkObject) => {
@@ -89,14 +113,33 @@ function ObjectsContent() {
           { value: 'archived', label: `Архів · ${counts.archived}` },
         ]}
       />
+      <Card className="mb-4 p-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-end">
+          <div className="relative sm:col-span-2 lg:col-span-1">
+            <Input label="Пошук" placeholder="Назва або адреса" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-9" />
+            <Search className="pointer-events-none absolute bottom-3 left-3 size-4 text-faint" />
+          </div>
+          <Input label="Створено від" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <Input label="Створено до" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          <Select label="Сортування" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+            <option value="new">Спочатку нові</option>
+            <option value="old">Спочатку старі</option>
+            <option value="name">За назвою</option>
+            <option value="hours">Найбільше годин</option>
+          </Select>
+          <Button variant="ghost" icon={<X className="size-4" />} disabled={!filtering} onClick={() => { setQuery(''); setFrom(''); setTo('') }} className="self-end">
+            Скинути
+          </Button>
+        </div>
+      </Card>
 
       {list.length === 0 ? (
         <Card>
           <EmptyState
             icon={<Building2 className="size-5" />}
-            title={tab === 'active' ? "Немає активних об'єктів" : 'Архів порожній'}
-            text={tab === 'active' ? "Створіть об'єкт, щоб записувати на нього години." : "Сюди потрапляють об'єкти, на яких роботу завершено."}
-            action={tab === 'active' && <Button icon={<Plus className="size-4" />} onClick={() => { setEditing(null); setFormOpen(true) }}>Новий об'єкт</Button>}
+            title={filtering ? 'Нічого не знайдено' : tab === 'active' ? "Немає активних об'єктів" : 'Архів порожній'}
+            text={filtering ? 'Змініть пошук або дати створення.' : tab === 'active' ? "Створіть об'єкт, щоб записувати на нього години." : "Сюди потрапляють об'єкти, на яких роботу завершено."}
+            action={!filtering && tab === 'active' && <Button icon={<Plus className="size-4" />} onClick={() => { setEditing(null); setFormOpen(true) }}>Новий об'єкт</Button>}
           />
         </Card>
       ) : (
@@ -133,6 +176,9 @@ function ObjectsContent() {
                     <Button variant="ghost" size="icon" aria-label="Редагувати" onClick={() => { setEditing(o); setFormOpen(true) }}>
                       <Pencil className="size-4" />
                     </Button>
+                    <Button variant="ghost" size="icon" aria-label={`Видалити ${o.name}`} title="Видалити" className="hover:text-danger" onClick={() => setDeleting(o)}>
+                      <Trash2 className="size-4" />
+                    </Button>
                     {o.status === 'active' ? (
                       <Button variant="ghost" size="icon" aria-label="Архівувати" title="Архівувати" onClick={() => setArchiving(o)}>
                         <Archive className="size-4" />
@@ -151,6 +197,7 @@ function ObjectsContent() {
       )}
 
       <ObjectFormModal open={formOpen} object={editing} onClose={() => setFormOpen(false)} />
+      <DeleteObjectModal object={deleting} onClose={() => setDeleting(null)} />
       <ConfirmDialog
         open={!!archiving}
         title="Архівувати об'єкт?"
