@@ -17,6 +17,9 @@ on:
       - 'vite.config.ts'
       - '.github/workflows/android.yml'
 
+permissions:
+  contents: write
+
 concurrency:
   group: android
   cancel-in-progress: true
@@ -48,3 +51,14 @@ jobs:
           name: worktime-unsigned-${{ github.run_number }}
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+      # the unsigned APK also goes to the apk-unsigned branch, where the owner's signing step picks it up
+      - name: Publish unsigned APK to the apk-unsigned branch
+        run: |
+          mkdir -p /tmp/out && cp android/app/build/outputs/apk/release/*.apk /tmp/out/worktime-unsigned.apk
+          cd /tmp/out
+          git init -q -b apk-unsigned
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "${{ github.run_number }}" > BUILD
+          git add -A && git commit -qm "Unsigned APK, build ${{ github.run_number }} (${{ github.sha }})"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-unsigned
