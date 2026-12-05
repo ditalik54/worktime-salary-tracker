@@ -24,6 +24,7 @@ export function PeriodSummary({ period, compact }: { period: PayPeriod; compact?
   const holiday = toScaled(period.holiday_rate ?? 0) > 0
   const rate = Number(period.holiday_rate ?? 0)
   const monthly = (period.pay_basis ?? 'hourly') === 'monthly'
+  const se = period.work_country === 'SE'
   const stored = String(Number(period.black_hours ?? 0))
   const [value, setValue] = useState(stored)
   const [key, setKey] = useState(period.id + stored)
@@ -49,6 +50,8 @@ export function PeriodSummary({ period, compact }: { period: PayPeriod; compact?
         netCents: toScaled(period.net_salary),
         holidayCents: toScaled(period.holiday_pay ?? 0),
         blackPayCents: toScaled(period.black_pay ?? 0),
+        blackTaxCents: toScaled(period.black_tax ?? 0),
+        blackNetCents: toScaled(period.black_net ?? period.black_pay ?? 0),
         blackHolidayCents: toScaled(period.black_holiday_pay ?? 0),
         blackTotalCents: toScaled(period.black_total ?? 0),
         payoutCents: payoutCents(period),
@@ -63,9 +66,11 @@ export function PeriodSummary({ period, compact }: { period: PayPeriod; compact?
     { n: 3, label: 'Офіційна зарплата після податків', value: formatCents(g.netCents, c), strong: true },
     { n: 4, label: `Відпускні ${rate}% з офіційної зарплати (за період)`, value: formatCents(g.holidayCents, c), hide: !holiday },
     { n: 5, label: 'Чорні години', value: formatHoursH(g.blackH) },
-    { n: 6, label: 'Оплата чорних годин', value: formatCents(g.blackPayCents, c), muted: !black },
-    { n: 7, label: `Відпускні ${rate}% на чорні години`, value: formatCents(g.blackHolidayCents, c), muted: !black, hide: !holiday },
-    { n: 8, label: holiday ? 'Чорні години разом з відпускними' : 'Чорні години разом', value: formatCents(g.blackTotalCents, c), muted: !black },
+    { n: 6, label: se ? 'Чорні: брутто (ставка × години)' : 'Оплата чорних годин', value: formatCents(g.blackPayCents, c), muted: !black },
+    { n: 6.3, label: 'Чорні: податок 30%', value: `− ${formatCents(g.blackTaxCents, c)}`, muted: !black, hide: !se },
+    { n: 6.6, label: 'Чорні: після податку', value: formatCents(g.blackNetCents, c), muted: !black, hide: !se },
+    { n: 7, label: `Чорні: відпускні ${rate}% (від суми після податку)`, value: formatCents(g.blackHolidayCents, c), muted: !black, hide: !holiday },
+    { n: 8, label: holiday ? 'Чорні: до виплати (з відпускними)' : 'Чорні години разом', value: formatCents(g.blackTotalCents, c), muted: !black, strong: se && black },
     { n: 9, label: 'Фактично отримано за період', value: formatCents(g.payoutCents, c), strong: true },
     { n: 10, label: `Накопичені відпускні ${rate}% (баланс)`, value: formatCents(balance, c), hide: !holiday },
   ]
@@ -87,7 +92,8 @@ export function PeriodSummary({ period, compact }: { period: PayPeriod; compact?
           ))}
         <p className="text-xs text-faint">
           {monthly ? 'Чорні години оплачуються окремо від окладу.' : 'Чорні години віднімаються з відпрацьованих: офіційна зарплата рахується з решти годин.'}
-          {holiday && ` Відпускні з офіційної зарплати накопичуються окремо і не входять у суму «Фактично отримано». На чорні години ${rate}% додається одразу.`}
+          {holiday && ` Відпускні з офіційної зарплати накопичуються окремо і не входять у суму «Фактично отримано».`}
+          {se && ` Чорні години у Швеції: спершу мінус 30% податку, потім ${rate}% відпускних від суми, що лишилась (ставка × години × 0,70 × 1,13).`}
         </p>
       </dl>
       <BlackHoursForm period={period} value={value} setValue={setValue} stored={stored} invalid={invalid} draft={draft} overWorked={f.overWorked} workedH={f.workedH} />

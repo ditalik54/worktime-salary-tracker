@@ -249,9 +249,10 @@ await page.getByText('Чорні години збережено').waitFor()
   const txt = await sum.innerText()
   out(`${!/Перегляд:/.test(txt) && /Офіційні години \(без чорних\)\s*14,5 год/.test(txt) ? 'ok' : 'FAIL'} - saved: black hours taken out of the official hours`)
 }
-await page.getByText('Відпускні 13% на чорні години').first().waitFor()
+await page.getByText('Чорні: податок 30%').first().waitFor()
+await page.getByText('Чорні: відпускні 13% (від суми після податку)').first().waitFor()
 await page.getByText('Фактично отримано за період').first().waitFor()
-out('ok - black hours saved; Sweden adds 13 % holiday pay and the actual total')
+out('ok - black hours saved; Sweden: 30 % tax, then 13 % holiday pay on the rest')
 {
   const card = page.locator('div.shadow-card').filter({ has: page.getByRole('heading', { name: 'Підсумок періоду' }) })
   const opts = await card.getByLabel('Період').locator('option').allInnerTexts()

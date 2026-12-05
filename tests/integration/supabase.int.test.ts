@@ -253,7 +253,7 @@ run('Supabase integration — black hours, period report, Swedish holiday pay', 
     V = await newUser('black-other')
   })
 
-  it('Swedish period: holiday pay 13 % kept apart, black hours taken out of the official hours and paid ×1.13 without tax', async () => {
+  it('Swedish period: holiday pay 13 % kept apart, black hours taken out of the official hours, -30 % then +13 %', async () => {
     const { data: o } = await U.sb.from('work_objects').insert({ name: '7380 Vargen' }).select().single()
     await U.sb.from('work_entries').insert([{ work_object_id: o.id, work_date: '2027-03-12', hours: 10 }])
     const { data: p, error } = await U.sb
@@ -271,8 +271,9 @@ run('Supabase integration — black hours, period report, Swedish holiday pay', 
     expect(Number(up.data.gross_salary)).toBe(1000)
     expect(Number(up.data.tax_amount)).toBe(200)
     expect(Number(up.data.black_pay)).toBe(1000)
-    expect(Number(up.data.black_holiday_pay)).toBe(130)
-    expect(Number(up.data.actual_total)).toBe(800 + 1130)
+    expect(Number(up.data.black_tax)).toBe(300)
+    expect(Number(up.data.black_holiday_pay)).toBe(91)
+    expect(Number(up.data.actual_total)).toBe(800 + 791)
   })
 
   it('edited report text is saved and can be reset', async () => {

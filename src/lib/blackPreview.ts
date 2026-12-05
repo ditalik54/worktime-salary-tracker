@@ -12,6 +12,9 @@ export interface PeriodFigures {
   netCents: number
   holidayCents: number
   blackPayCents: number
+  /** Sweden: 30 % of the black gross, taken before the holiday pay */
+  blackTaxCents: number
+  blackNetCents: number
   blackHolidayCents: number
   blackTotalCents: number
   payoutCents: number
@@ -34,7 +37,8 @@ export function workedGrossCents(p: PayPeriod): number {
  * What the period would look like with `blackHours` black hours, without saving:
  * black hours come out of the worked hours, the official salary and its deductions
  * are recomputed (the same tax rule and year-to-date as the saved calculation),
- * black pay is untaxed, Swedish periods add 13 % holiday pay.
+ * black pay: Sweden takes 30 % tax first and adds 13 % holiday pay on what is left
+ * (gross × 0.70 × 1.13); other countries pay it untaxed without holiday pay.
  */
 export function previewBlackHours(period: PayPeriod, periods: PayPeriod[], blackHours: number): PeriodFigures {
   const monthly = (period.pay_basis ?? 'hourly') === 'monthly'
@@ -56,8 +60,11 @@ export function previewBlackHours(period: PayPeriod, periods: PayPeriod[], black
   }
   const rate = toScaled(period.holiday_rate ?? 0) // 13.00 -> 1300
   const holidayCents = roundDiv(grossCents * rate, 10_000)
-  const blackHolidayCents = roundDiv(blackPayCents * rate, 10_000)
-  const blackTotalCents = blackPayCents + blackHolidayCents
+  const blackTaxRate = period.work_country === 'SE' ? 3000 : 0 // 30.00 %
+  const blackTaxCents = roundDiv(blackPayCents * blackTaxRate, 10_000)
+  const blackNetCents = blackPayCents - blackTaxCents
+  const blackHolidayCents = roundDiv(blackNetCents * rate, 10_000)
+  const blackTotalCents = blackNetCents + blackHolidayCents
   const netCents = grossCents - taxCents
   return {
     workedH,
@@ -68,6 +75,8 @@ export function previewBlackHours(period: PayPeriod, periods: PayPeriod[], black
     netCents,
     holidayCents,
     blackPayCents,
+    blackTaxCents,
+    blackNetCents,
     blackHolidayCents,
     blackTotalCents,
     payoutCents: netCents + blackTotalCents,

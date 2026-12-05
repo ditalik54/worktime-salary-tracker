@@ -14,8 +14,16 @@ describe('previewBlackHours', () => {
     const f = previewBlackHours(se, [se], 5)
     expect(f).toMatchObject({
       workedH: 1000, blackH: 500, officialH: 500, grossCents: 100000, taxCents: 20000, netCents: 80000,
-      holidayCents: 13000, blackPayCents: 100000, blackHolidayCents: 13000, blackTotalCents: 113000, payoutCents: 193000, overWorked: false,
+      holidayCents: 13000, blackPayCents: 100000, blackTaxCents: 30000, blackNetCents: 70000, blackHolidayCents: 9100, blackTotalCents: 79100, payoutCents: 159100, overWorked: false,
     })
+  })
+  it('Sweden, the specification example: 225 x 60 -> 13 500, -30 % -> 9 450, +13 % -> 10 678.50', () => {
+    const p = { ...se, hourly_rate_snapshot: 225, total_hours: 60, worked_gross: 13500, gross_salary: 0 } as unknown as PayPeriod
+    expect(previewBlackHours(p, [p], 60)).toMatchObject({ blackPayCents: 1350000, blackTaxCents: 405000, blackNetCents: 945000, blackHolidayCents: 122850, blackTotalCents: 1067850 })
+  })
+  it('other countries: no 30 % and no 13 % on black hours', () => {
+    const pl = { ...se, work_country: 'PL', holiday_rate: 0 } as unknown as PayPeriod
+    expect(previewBlackHours(pl, [pl], 5)).toMatchObject({ blackPayCents: 100000, blackTaxCents: 0, blackHolidayCents: 0, blackTotalCents: 100000 })
   })
   it('0 black hours = the saved official salary', () => {
     expect(previewBlackHours(se, [se], 0)).toMatchObject({ grossCents: 200000, netCents: 160000, payoutCents: 160000 })
