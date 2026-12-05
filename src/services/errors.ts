@@ -30,7 +30,7 @@ export function toAppError(err: unknown, fallback = 'Не вдалося вик�
     case '23503':
       return new AppError("Запис пов'язаний з іншими даними і не може бути видалений. Заархівуйте об'єкт замість видалення.", err)
     case '23505':
-      return new AppError('Такий запис вже існує', err)
+      return new AppError(/work_entries_one_per_day/.test(msg) ? 'На цей день години вже записано. Відредагуйте той запис.' : 'Такий запис вже існує', err)
     case '23514':
       return new AppError(msg.includes('Finalized') ? 'Закритий період не можна змінити — спершу відкрийте його.' : 'Дані не пройшли перевірку бази даних', err)
     case '23P01':

@@ -43,10 +43,24 @@ out('ok - settings saved (rate 30, manual estimate 12%)')
 // add entries via quick add (creating objects inline)
 const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` })
 await page.goto(BASE + '/')
+// the date field is a calendar: open it, move to the month, click the day
+async function pickDay(dlg, iso) {
+  const label = `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
+  await dlg.getByLabel('Дата').click()
+  const cal = dlg.getByRole('dialog', { name: 'Календар' })
+  for (let i = 0; i < 36; i++) {
+    const day = cal.getByRole('button', { name: new RegExp('^' + label.replace(/\./g, '\\.')) })
+    if (await day.count()) return day.click()
+    const cur = await dlg.getByLabel('Дата').innerText()
+    const [d, m, y] = cur.trim().split('.')
+    await cal.getByRole('button', { name: `${y}-${m}-${d}` > iso || i > 18 ? 'Попередній місяць' : 'Наступний місяць' }).click()
+  }
+  throw new Error('day not found ' + iso)
+}
 async function addEntry(date, objName, hours, newObj = false) {
   await page.getByRole('button', { name: 'Додати години' }).first().click()
-  const dlg = page.getByRole('dialog')
-  await dlg.getByLabel('Дата').fill(date)
+  const dlg = page.getByRole('dialog').first()
+  await pickDay(dlg, date)
   if (newObj) {
     await dlg.getByRole('button', { name: "Новий об'єкт" }).click()
     await dlg.getByPlaceholder("Назва об'єкта").fill(objName)
@@ -59,10 +73,30 @@ async function addEntry(date, objName, hours, newObj = false) {
   await dlg.getByRole('button', { name: 'Зберегти', exact: true }).click()
   try { await dlg.waitFor({ state: 'detached', timeout: 8000 }) } catch (e) { await page.screenshot({ path: 'tests/e2e/shots/debug.png' }); throw e }
 }
+// three days of the current period (one entry per day)
+const shift = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+const dom = Number(today.slice(8, 10))
+const [day2, day3] = dom === 10 || dom === 11 ? [shift(today, 1), shift(today, 2)] : [shift(today, -1), shift(today, -2)]
 await addEntry(today, 'ЖК Сонячний', '8', true)
-await addEntry(today, 'Склад Mokotów', '4', true)
-await addEntry(today, 'ЖК Сонячний', '7.5')
-out('ok - three entries added (two objects same day, decimal hours)')
+await addEntry(day2, 'Склад Mokotów', '4', true)
+await addEntry(day3, 'ЖК Сонячний', '7.5')
+out('ok - three entries added (two objects, decimal hours)')
+{
+  await page.getByRole('button', { name: 'Додати години' }).first().click()
+  const dlg = page.getByRole('dialog').first()
+  // opening on a day that already has hours: blocked, with a way to edit that day
+  await dlg.getByText(/вже записано 8 год/).waitFor()
+  const disabled = await dlg.getByRole('button', { name: 'Зберегти', exact: true }).isDisabled()
+  out(`${disabled ? 'ok' : 'FAIL'} - a second entry on the same day is blocked (existing entry shown)`)
+  // the calendar marks the recorded days; picking one opens it for editing
+  await dlg.getByLabel('Дата').click()
+  const markedDays = await dlg.locator('[data-marked]').count()
+  await dlg.getByRole('dialog', { name: 'Календар' }).getByRole('button', { name: /записано: 4 год/ }).click()
+  const hrs = await dlg.getByLabel(/^Години/).inputValue()
+  const title = await dlg.getByRole('heading').first().innerText()
+  out(`${markedDays >= 2 && hrs === '4' && /Редагувати/.test(title) ? 'ok' : 'FAIL'} - calendar marks days with hours (${markedDays}); picking one edits it (${hrs} h, «${title}»)`)
+  await dlg.getByRole('button', { name: 'Скасувати' }).click()
+}
 await page.getByText('19,5 год').first().waitFor()
 const gross = await page.getByText('585,00 zł').count()
 const net = await page.getByText('514,80 zł').count()
@@ -76,7 +110,10 @@ out('ok - data survives reload')
 // work time page shows daily total
 await page.goto(BASE + '/time')
 await page.getByText('Разом за день').first().waitFor()
-out(`${(await page.getByText('19,5 год').count()) ? 'ok' : 'FAIL'} - daily total 19.5h on Work Time page`)
+{
+  const m = await page.getByLabel('Місяць').inputValue()
+  out(`${m === '' && (await page.getByText('19,5 год').count()) ? 'ok' : 'FAIL'} - Work Time shows all months by default (19.5h in total)`)
+}
 
 // payments: advance then mark paid
 await page.goto(BASE + '/payments')
@@ -277,7 +314,7 @@ async function setStartDay(day) {
   await page.waitForTimeout(800)
   await page.goto(BASE + '/')
   await page.waitForLoadState('networkidle')
-  return page.getByText('Поточний період:').first().innerText()
+  return page.getByLabel('Період на панелі').evaluate((el) => el.selectedOptions[0].text)
 }
 {
   const before = await payRows()
@@ -285,7 +322,7 @@ async function setStartDay(day) {
   const ym = (y, m) => `${String(m).padStart(2, '0')}.${y}`
   const first = await setStartDay(1)
   const expFirst = `01.${ym(t.getFullYear(), t.getMonth() + 1)}`
-  out(`${first.includes(expFirst) ? 'ok' : 'FAIL'} - start day 1: current period starts ${expFirst} (${first.split('·')[0].trim()})`)
+  out(`${first.includes(expFirst) ? 'ok' : 'FAIL'} - start day 1: current period starts ${expFirst} (${first})`)
   const mid = await payRows()
   const back = await setStartDay(10)
   const p0 = t.getDate() >= 10 ? [t.getFullYear(), t.getMonth() + 1] : t.getMonth() === 0 ? [t.getFullYear() - 1, 12] : [t.getFullYear(), t.getMonth()]

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Building2, CalendarClock, CalendarDays, Clock, Coins, Landmark, Plus, Receipt, Settings2, Wallet } from 'lucide-react'
 import { TaxBreakdown, TaxStatusBadge } from '../components/tax/TaxBreakdown'
@@ -33,7 +33,20 @@ function DashboardContent() {
   const { user } = useAuth()
   const { openEntry } = useQuickAdd()
 
-  const cur = useMemo(() => currentPeriod(today, rule, periods), [today, rule, periods])
+  const now = useMemo(() => currentPeriod(today, rule, periods), [today, rule, periods])
+  // '' = the current period; otherwise the start date of a stored period
+  const [picked, setPicked] = useState('')
+  const pickedStored = picked ? periods.find((p) => p.period_start === picked) : undefined
+  const cur = pickedStored
+    ? { start: pickedStored.period_start, end: pickedStored.period_end, paymentDate: pickedStored.payment_date ?? now.paymentDate, stored: pickedStored }
+    : now
+  const isNow = cur.start === now.start
+  const periodOptions = useMemo(() => {
+    const list = periods.map((p) => ({ start: p.period_start, end: p.period_end }))
+    if (!list.some((p) => p.start === now.start)) list.push({ start: now.start, end: now.end })
+    return list.sort((a, b) => (a.start < b.start ? 1 : -1))
+  }, [periods, now])
+  const inPeriod = isNow ? 'у поточному періоді' : 'у вибраному періоді'
   const periodEntries = useMemo(() => entries.filter((e) => e.work_date >= cur.start && e.work_date <= cur.end), [entries, cur])
   const live = useMemo(() => totalsFor(periodEntries, rateSource), [periodEntries, rateSource])
   // Prefer the database-calculated values for the stored period (same formula, authoritative)
@@ -74,8 +87,23 @@ function DashboardContent() {
         title={firstName ? `Вітаю, ${firstName}` : 'Панель'}
         subtitle={
           <>
-            Поточний період: <span className="text-fg">{formatPeriod(cur.start, cur.end)}</span>
-            <span className="text-faint"> · {daysLeft > 0 ? `ще ${daysLeft} ${pluralUk(daysLeft, 'день', 'дні', 'днів')}` : 'останній день'}</span>
+            <label className="inline-flex flex-wrap items-center gap-2">
+              <span>{isNow ? 'Поточний період:' : 'Період:'}</span>
+              <select
+                aria-label="Період на панелі"
+                value={isNow ? '' : cur.start}
+                onChange={(e) => setPicked(e.target.value === now.start ? '' : e.target.value)}
+                className="rounded-md border border-line bg-surface-2 px-2 py-1 text-sm text-fg focus:border-accent focus:outline-none"
+              >
+                {periodOptions.map((p) => (
+                  <option key={p.start} value={p.start === now.start ? '' : p.start}>
+                    {formatPeriod(p.start, p.end)}
+                    {p.start === now.start ? ' · поточний' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {isNow && <span className="text-faint"> · {daysLeft > 0 ? `ще ${daysLeft} ${pluralUk(daysLeft, 'день', 'дні', 'днів')}` : 'останній день'}</span>}
           </>
         }
         actions={
@@ -104,11 +132,11 @@ function DashboardContent() {
         </Card>
       )}
 
-      <section aria-label="Показники поточного періоду" className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+      <section aria-label="Показники періоду" className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label="Години"
           value={formatHoursH(money.hoursH)}
-          hint={blackH ? `з них чорних ${formatHoursH(blackH)}` : 'у поточному періоді'}
+          hint={blackH ? `з них чорних ${formatHoursH(blackH)}` : inPeriod}
           icon={<Clock />}
           tone="info"
         />
@@ -121,7 +149,7 @@ function DashboardContent() {
           icon={<Wallet />}
           tone="success"
         />
-        <StatCard label="Робочі дні" value={workDays} hint="у поточному періоді" icon={<CalendarDays />} tone="info" />
+        <StatCard label="Робочі дні" value={workDays} hint={inPeriod} icon={<CalendarDays />} tone="info" />
         <StatCard label="Об'єкти" value={activeObjects} hint={`активних · всього ${objects.length}`} icon={<Building2 />} />
       </section>
 
@@ -170,7 +198,7 @@ function DashboardContent() {
 
         <Card>
           <CardHeader
-            title="Податки поточного періоду"
+            title={isNow ? 'Податки поточного періоду' : 'Податки періоду'}
             subtitle={formatPeriod(cur.start, cur.end)}
             action={
               <Link to="/settings" className="text-muted hover:text-fg" aria-label="Податкові налаштування" title="Податкові налаштування">
@@ -186,7 +214,7 @@ function DashboardContent() {
           </div>
         </Card>
         <Card>
-          <CardHeader title="Розподіл за об'єктами" subtitle={periodEntries.length ? 'Поточний період' : 'Весь час'} />
+          <CardHeader title="Розподіл за об'єктами" subtitle={periodEntries.length ? (isNow ? 'Поточний період' : formatPeriod(cur.start, cur.end)) : 'Весь час'} />
           <div className="p-5 pt-4">
             {byObject.length ? (
               <DistributionBars rows={byObject.map((o) => ({ key: o.objectId, name: o.name, value: o.hoursH, display: formatHoursH(o.hoursH), muted: o.status === 'archived' }))} />

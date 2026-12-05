@@ -68,3 +68,11 @@ begin;
 set local role anon;
 select tests.fails($$select public.realign_pay_periods('{}'::uuid[], '[]'::jsonb)$$, 'anonymous callers cannot run it');
 commit;
+
+-- one work entry per day
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'cccccccc-0000-0000-0000-000000000003', true);
+select tests.fails($$insert into public.work_entries (work_object_id, work_date, hours) values (tests.id('objM'), '2026-11-04', 3)$$,
+                   'the same day cannot be entered twice');
+commit;

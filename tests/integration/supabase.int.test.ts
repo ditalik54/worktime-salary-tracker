@@ -49,20 +49,20 @@ run('Supabase integration (real database, RLS on)', () => {
     await A.sb.from('user_settings').update({ hourly_rate: 30, tax_percentage: 12 }).eq('user_id', A.id)
   })
 
-  it('creates objects and entries (multiple objects per day, decimal hours)', async () => {
+  it('creates objects and entries (several objects, decimal hours, one entry per day)', async () => {
     const { data: o1, error } = await A.sb.from('work_objects').insert({ name: 'Object A' }).select().single()
     expect(error).toBeNull()
     objA = o1.id
     const { data: o2 } = await A.sb.from('work_objects').insert({ name: 'Object B' }).select().single()
     const { error: e2 } = await A.sb.from('work_entries').insert([
       { work_object_id: objA, work_date: '2027-01-12', hours: 8 },
-      { work_object_id: o2.id, work_date: '2027-01-12', hours: 4 },
+      { work_object_id: o2.id, work_date: '2027-01-11', hours: 4 },
       { work_object_id: objA, work_date: '2027-01-13', hours: 7.5 },
       { work_object_id: o2.id, work_date: '2027-01-14', hours: 8.25 },
     ])
     expect(e2).toBeNull()
-    const { data } = await A.sb.from('work_entries').select('hours').eq('work_date', '2027-01-12')
-    expect(data!.reduce((a, r) => a + Number(r.hours), 0)).toBe(12)
+    const dup = await A.sb.from('work_entries').insert({ work_object_id: o2.id, work_date: '2027-01-12', hours: 4 })
+    expect(dup.error?.code).toBe('23505')
   })
 
   it('rejects invalid hours at the database level', async () => {

@@ -34,7 +34,8 @@ function WorkTimeContent() {
   const { openEntry } = useQuickAdd()
   const toast = useToast()
   const [search, setSearch] = useState('')
-  const [month, setMonth] = useState(monthKey(today))
+  // all entries by default; a month narrows the list
+  const [month, setMonth] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [objectId, setObjectId] = useState('')
@@ -54,14 +55,15 @@ function WorkTimeContent() {
   const days = useMemo(() => groupByDay(filtered), [filtered])
   const totals = useMemo(() => totalsFor(filtered, rateSource), [filtered, rateSource])
   const objName = useMemo(() => new Map(objects.map((o) => [o.id, o])), [objects])
-  const hasFilters = Boolean(search || objectId || from || to || month !== monthKey(today))
+  const hasFilters = Boolean(search || objectId || from || to || month)
+  const months = useMemo(() => [...new Set([monthKey(today), ...entries.map((e) => monthKey(e.work_date))])].sort().reverse(), [entries, today])
 
   const reset = () => {
     setSearch('')
     setObjectId('')
     setFrom('')
     setTo('')
-    setMonth(monthKey(today))
+    setMonth('')
   }
 
   const exportCsv = () => {
@@ -92,16 +94,22 @@ function WorkTimeContent() {
             <Input label="Пошук" placeholder="Коментар або об'єкт" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
             <Search className="pointer-events-none absolute bottom-3 left-3 size-4 text-faint" />
           </div>
-          <Input
+          <Select
             label="Місяць"
-            type="month"
             value={month}
             onChange={(e) => {
               setMonth(e.target.value)
               setFrom('')
               setTo('')
             }}
-          />
+          >
+            <option value="">Усі місяці</option>
+            {months.map((m) => (
+              <option key={m} value={m}>
+                {formatMonthKey(m)}
+              </option>
+            ))}
+          </Select>
           <Select label="Об'єкт" value={objectId} onChange={(e) => setObjectId(e.target.value)}>
             <option value="">Усі об'єкти</option>
             {objects.map((o) => (

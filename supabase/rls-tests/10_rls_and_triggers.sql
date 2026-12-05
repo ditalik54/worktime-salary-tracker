@@ -69,14 +69,14 @@ insert into tests.ids select 'objB', id from public.work_objects where name = 'O
 select tests.ok((select user_id from public.work_objects where id = tests.id('objA')) = tests.id('A'),
                 'user_id defaults to auth.uid()');
 
--- Multiple objects per day, decimal hours
+-- Several objects, decimal hours (one entry per day)
 insert into public.work_entries (work_object_id, work_date, hours, comment) values
   (tests.id('objA'), '2027-01-12', 8,    'morning'),
-  (tests.id('objB'), '2027-01-12', 4,    null),
+  (tests.id('objB'), '2027-01-11', 4,    null),
   (tests.id('objA'), '2027-01-13', 7.5,  null),
   (tests.id('objB'), '2027-01-14', 8.25, null);
-select tests.ok((select sum(hours) from public.work_entries where work_date = '2027-01-12') = 12,
-                'two objects on the same day: daily total 12h');
+select tests.fails($$insert into public.work_entries (work_object_id, work_date, hours) values (tests.id('objB'), '2027-01-12', 4)$$,
+                   'a second entry on the same day is rejected, even for another object');
 select tests.ok((select sum(hours) from public.work_entries) = 27.75, 'decimal hours are stored exactly');
 
 select tests.fails($$insert into public.work_entries (work_object_id, work_date, hours) values (tests.id('objA'), '2027-01-15', 0)$$,
