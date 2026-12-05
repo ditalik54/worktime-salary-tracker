@@ -57,6 +57,17 @@ select tests.ok((select holiday_rate = 0 and holiday_pay = 0 and black_pay = 120
                  and net_salary = 270 and actual_total = 390
                  from public.pay_periods where period_start = '2027-05-10'),
                 'Poland: no 13 %, black hours paid at the plain rate');
+
+-- deleting a period (no payments): its saved calculations go with it, entries stay
+insert into public.tax_calculations (pay_period_id, reason, work_country, tax_residence, contract_type, currency, status, gross, total_deductions, net, breakdown)
+select id, 'period', 'PL', 'PL', 'manual', 'PLN', 'manual', 300, 30, 270, '{}' from public.pay_periods where period_start = '2027-05-10';
+update public.pay_periods set is_finalized = true where period_start = '2027-05-10';
+delete from public.pay_periods where period_start = '2027-05-10';
+select tests.ok((select count(*) from public.pay_periods where period_start = '2027-05-10') = 0, 'a closed period without payments can be deleted, with its saved calculations');
+select tests.ok((select count(*) from public.work_entries where work_date = '2027-05-12') = 1, 'deleting a period keeps the work entries');
+-- the app deletes only with paid_amount = 0, so a period with payments is never removed
+delete from public.pay_periods where id = tests.id('pSE') and paid_amount = 0;
+select tests.ok((select count(*) from public.pay_periods where id = tests.id('pSE')) = 1, 'the app''s delete leaves a period with payments untouched');
 commit;
 
 begin;

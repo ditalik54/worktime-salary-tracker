@@ -3,7 +3,7 @@ import * as api from '../services/api'
 import { toAppError } from '../services/errors'
 import { useAuth } from './AuthContext'
 import { todayISO } from '../lib/dates'
-import { isPlanEmpty, planPayPeriodSync, type TaxSnapshot } from '../lib/payPeriodSync'
+import { emptyPeriodIds, isPlanEmpty, planPayPeriodSync, type TaxSnapshot } from '../lib/payPeriodSync'
 import { historyRow, manualHistoryRow, planTaxUpdates } from '../lib/taxSync'
 import type { PeriodRule } from '../lib/periods'
 import type { RateSource } from '../lib/stats'
@@ -53,6 +53,8 @@ interface DataState {
   setBlackHours(id: string, hours: number): Promise<void>
   /** edited period report, or null to use the generated one */
   saveReport(id: string, text: string | null): Promise<void>
+  /** delete a period without payments; it is rebuilt from the entries with the current settings */
+  removePeriod(id: string): Promise<void>
 }
 
 const DataContext = createContext<DataState | null>(null)
@@ -79,7 +81,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [])
 
   /** Create/finalize pay_periods rows, recompute tax breakdowns, then reload them. */
-  const syncPeriods = useCallback(async (s: UserSettings, ents: WorkEntry[], stored: PayPeriod[]) => {
+  const syncPeriods = useCallback(async (s: UserSettings, ents: WorkEntry[], storedIn: PayPeriod[]) => {
+    // periods without any hours, black hours, payments or edited report are removed automatically
+    let stored = storedIn
+    const empty = emptyPeriodIds(stored, ents.map((e) => e.work_date), todayISO())
+    if (empty.length) {
+      await api.deleteEmptyPeriods(empty)
+      stored = await api.listPeriods()
+    }
     const plan = planPayPeriodSync(
       ents.map((e) => e.work_date),
       todayISO(),
@@ -106,7 +115,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       // record the frozen calculation of every period that was just closed
       await api.insertTaxHistory(current.filter((p) => plan.finalize.includes(p.id)).map((p) => snapshotRow(p, 'finalized')))
     }
-    if (current !== stored) {
+    if (current !== storedIn) {
       setPeriods(current)
       if (taxPlan.length || plan.finalize.length) setTaxCalcs(await api.listTaxCalculations())
     }
@@ -283,6 +292,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       async saveReport(id, text) {
         await api.updatePeriodReport(id, text)
         setPeriods(await api.listPeriods())
+      },
+      async removePeriod(id) {
+        await api.deletePeriod(id)
+        await refreshEntriesAndPeriods()
+        setTaxCalcs(await api.listTaxCalculations())
       },
     }
   }, [loading, error, profile, settings, objects, entries, periods, payments, taxCalcs, today, reload, refreshEntriesAndPeriods, refreshPaymentsAndPeriods, runSync, userId])

@@ -288,3 +288,25 @@ run('Supabase integration — black hours, period report, Swedish holiday pay', 
     expect(Number(mine!.black_hours)).toBe(5)
   })
 })
+
+run('Supabase integration — deleting a pay period', () => {
+  it('a period without payments is deleted and rebuilt; one with payments is kept', async () => {
+    const U = await newUser('delete-user')
+    const { data: o } = await U.sb.from('work_objects').insert({ name: 'STC' }).select().single()
+    await U.sb.from('work_entries').insert([{ work_object_id: o.id, work_date: '2027-03-12', hours: 8 }])
+    const ins = await U.sb.from('pay_periods').insert({ period_start: '2027-03-01', period_end: '2027-03-31', payment_date: '2027-04-15', hourly_rate_snapshot: 100, tax_percentage_snapshot: 0, currency: 'SEK', is_finalized: true }).select().single()
+    expect(ins.error).toBeNull()
+    // the same query the app sends (api.deletePeriod)
+    const del = await U.sb.from('pay_periods').delete().eq('id', ins.data.id).eq('paid_amount', 0).select('id')
+    expect(del.data).toHaveLength(1)
+    const { data: entries } = await U.sb.from('work_entries').select('id')
+    expect(entries).toHaveLength(1)
+
+    const p2 = await U.sb.from('pay_periods').insert({ period_start: '2027-03-10', period_end: '2027-04-09', payment_date: '2027-04-25', hourly_rate_snapshot: 100, tax_percentage_snapshot: 0, currency: 'SEK' }).select().single()
+    await U.sb.from('salary_payments').insert({ pay_period_id: p2.data.id, amount: 100, payment_date: '2027-04-25' })
+    const blocked = await U.sb.from('pay_periods').delete().eq('id', p2.data.id).eq('paid_amount', 0).select('id')
+    expect(blocked.data).toHaveLength(0)
+    const { data: still } = await U.sb.from('pay_periods').select('id').eq('id', p2.data.id)
+    expect(still).toHaveLength(1)
+  })
+})

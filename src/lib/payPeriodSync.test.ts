@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planPayPeriodSync, type StoredPeriodLike } from './payPeriodSync'
+import { emptyPeriodIds, planPayPeriodSync, type StoredPeriodLike } from './payPeriodSync'
 import { DEFAULT_RULE } from './periods'
 
 const settings = { hourlyRate: 30, taxPercentage: 12, currency: 'PLN', rule: DEFAULT_RULE }
@@ -69,5 +69,21 @@ describe('planPayPeriodSync — tax snapshot', () => {
     const stored = [{ id: 'cur', period_start: '2026-05-10', period_end: '2026-06-09', hourly_rate_snapshot: 30, tax_percentage_snapshot: 0, currency: 'PLN', is_finalized: false, payment_date: '2026-06-25', ...tax, tax_params: { pit2: true, under26: false } }]
     const plan = planPayPeriodSync(['2026-05-15'], '2026-05-20', { hourlyRate: 30, taxPercentage: 0, currency: 'PLN', rule, tax }, stored)
     expect(plan.updateSnapshot).toEqual([])
+  })
+})
+
+describe('empty periods are removed automatically', () => {
+  const base = { paid_amount: 0, black_hours: 0, report_text: null, pay_basis: 'hourly' as const }
+  const periods = [
+    { ...base, id: 'oct', period_start: '2026-10-01', period_end: '2026-10-31' },
+    { ...base, id: 'nov', period_start: '2026-11-01', period_end: '2026-11-30' },
+    { ...base, id: 'cur', period_start: '2026-12-01', period_end: '2026-12-09' },
+    { ...base, id: 'paid', period_start: '2026-08-01', period_end: '2026-08-31', paid_amount: 100 },
+    { ...base, id: 'black', period_start: '2026-07-01', period_end: '2026-07-31', black_hours: 5 },
+    { ...base, id: 'report', period_start: '2026-06-01', period_end: '2026-06-30', report_text: 'x' },
+    { ...base, id: 'salary', period_start: '2026-05-01', period_end: '2026-05-31', pay_basis: 'monthly' as const },
+  ]
+  it('only periods with no hours, black hours, payments or report, and never the current one', () => {
+    expect(emptyPeriodIds(periods, ['2026-11-04'], '2026-12-05')).toEqual(['oct'])
   })
 })

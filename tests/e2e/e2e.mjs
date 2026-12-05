@@ -221,6 +221,14 @@ out('ok - black hours saved; Sweden adds 13 % holiday pay and the actual total')
   out('ok - accumulated holiday pay card shown for Sweden')
 }
 
+// delete a period: blocked while it has payments (this test user recorded an advance and "paid")
+await page.goto(BASE + '/salary')
+{
+  const btn = page.getByRole('button', { name: 'Видалити період' }).first()
+  await btn.waitFor()
+  out(`${(await btn.isDisabled()) ? 'ok' : 'FAIL'} - a period with payments cannot be deleted from the UI`)
+}
+
 // mobile: country selector
 await page.setViewportSize({ width: 390, height: 844 })
 await page.goto(BASE + '/settings')

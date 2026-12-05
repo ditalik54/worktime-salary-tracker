@@ -1,7 +1,7 @@
 import { maxISO, minISO, type ISODate } from './dates'
 import { buildTimeline, paymentDateFor, type PeriodRule } from './periods'
 import { toScaled } from './money'
-import type { Numeric, PayBasis, TaxParamsJson } from '../types/db'
+import type { Numeric, PayBasis, PayPeriod, TaxParamsJson } from '../types/db'
 
 /** Tax settings copied onto each open pay period (frozen once the period is finalized). */
 export interface TaxSnapshot {
@@ -153,4 +153,27 @@ export function planPayPeriodSync(
 
 export function isPlanEmpty(plan: SyncPlan): boolean {
   return plan.inserts.length === 0 && plan.finalize.length === 0 && plan.updateSnapshot.length === 0
+}
+
+/**
+ * Past or future pay periods that hold nothing: no work entries, no black hours,
+ * no payments, no edited report. They are removed automatically. The period that
+ * contains today and monthly-salary periods (paid without hours) are always kept.
+ */
+export function emptyPeriodIds(
+  periods: Array<Pick<PayPeriod, 'id' | 'period_start' | 'period_end' | 'paid_amount' | 'black_hours' | 'report_text' | 'pay_basis'>>,
+  entryDates: ISODate[],
+  today: ISODate,
+): string[] {
+  return periods
+    .filter(
+      (p) =>
+        !(p.period_start <= today && today <= p.period_end) &&
+        (p.pay_basis ?? 'hourly') !== 'monthly' &&
+        toScaled(p.paid_amount) === 0 &&
+        toScaled(p.black_hours ?? 0) === 0 &&
+        !p.report_text &&
+        !entryDates.some((d) => d >= p.period_start && d <= p.period_end),
+    )
+    .map((p) => p.id)
 }

@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, Lock, LockOpen, Pencil, Settings2 } from 'lucide-react'
+import { Download, Lock, LockOpen, Pencil, Settings2, Trash2 } from 'lucide-react'
 import { TaxBreakdown, TaxStatusBadge } from '../components/tax/TaxBreakdown'
 import { TaxCalculator } from '../components/tax/TaxCalculator'
 import { PeriodSummary } from '../components/period/PeriodSummary'
@@ -37,11 +37,12 @@ export default function Salary() {
 }
 
 function SalaryContent() {
-  const { settings, periods, today, rule, currency, setFinalized } = useData()
+  const { settings, periods, today, rule, currency, setFinalized, removePeriod } = useData()
   const toast = useToast()
   const [openId, setOpenId] = useState<string | null>(null)
   const [snapFor, setSnapFor] = useState<PayPeriod | null>(null)
   const [reopen, setReopen] = useState<PayPeriod | null>(null)
+  const [toDelete, setToDelete] = useState<PayPeriod | null>(null)
   const cur = useMemo(() => currentPeriod(today, rule, periods), [today, rule, periods])
 
   if (!settings) return null
@@ -178,6 +179,16 @@ function SalaryContent() {
                         >
                           {x.is_finalized ? <LockOpen className="size-4" /> : <Lock className="size-4" />}
                         </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title={toScaled(x.paid_amount) > 0 ? 'Є виплати: спочатку видаліть їх в «Історії виплат»' : 'Видалити період'}
+                          aria-label="Видалити період"
+                          disabled={toScaled(x.paid_amount) > 0}
+                          onClick={() => setToDelete(x)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -202,6 +213,27 @@ function SalaryContent() {
       </Card>
 
       <SnapshotModal period={snapFor} onClose={() => setSnapFor(null)} />
+      <ConfirmDialog
+        open={!!toDelete}
+        title="Видалити період?"
+        confirmLabel="Видалити"
+        message={
+          toDelete
+            ? `${formatPeriod(toDelete.period_start, toDelete.period_end)}: буде видалено період, його чорні години, змінений звіт і збережені розрахунки. Записи годин залишаться, і застосунок одразу створить період заново за поточними налаштуваннями (початок, день виплати, ставка).`
+            : ''
+        }
+        onClose={() => setToDelete(null)}
+        onConfirm={async () => {
+          if (!toDelete) return
+          try {
+            await removePeriod(toDelete.id)
+            toast.success('Період видалено і створено заново за поточними налаштуваннями')
+          } catch (e) {
+            toast.error((e as Error).message)
+          }
+          setToDelete(null)
+        }}
+      />
       <ConfirmDialog
         open={!!reopen}
         tone="primary"

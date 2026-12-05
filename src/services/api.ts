@@ -150,6 +150,22 @@ export async function updatePeriodReport(id: string, text: string | null): Promi
   if (res.error) throw toAppError(res.error, 'Не вдалося зберегти звіт')
 }
 
+/**
+ * Delete one pay period with no payments (its saved calculations go with it, entries stay).
+ * The paid_amount = 0 filter makes the database skip a period that has payments.
+ */
+export async function deletePeriod(id: string): Promise<void> {
+  const res = await supabase.from('pay_periods').delete().eq('id', id).eq('paid_amount', 0).select('id')
+  if (res.error) throw toAppError(res.error, 'Не вдалося видалити період')
+  if (!res.data?.length) throw new Error('Період має виплати. Спочатку видаліть їх в «Історії виплат».')
+}
+
+/** Remove periods found empty (the filters repeat the checks in the database query). */
+export async function deleteEmptyPeriods(ids: string[]): Promise<void> {
+  const res = await supabase.from('pay_periods').delete().in('id', ids).eq('paid_amount', 0).eq('black_hours', 0).is('report_text', null).eq('total_hours', 0)
+  if (res.error) throw toAppError(res.error, 'Не вдалося прибрати порожні періоди')
+}
+
 /** Remove open, unpaid periods so they are regenerated with a new period rule. */
 export async function deleteOpenUnpaidPeriods(): Promise<void> {
   // periods with black hours or an edited report keep the user's input
