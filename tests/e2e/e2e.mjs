@@ -332,6 +332,20 @@ async function setStartDay(day) {
   out(`${before === mid && mid === after && before > 0 ? 'ok' : 'FAIL'} - payments survive both rebuilds (${before}/${mid}/${after})`)
 }
 
+// black hours from the dashboard (pop-up)
+{
+  await page.goto(BASE + '/')
+  await page.getByRole('button', { name: /Чорні години: 5 год|Вписати чорні години/ }).click()
+  const dlg = page.getByRole('dialog').first()
+  await dlg.getByLabel('Чорні години за період').fill('6')
+  const preview = await dlg.getByText(/Перегляд: як буде з 6 год/).count()
+  await dlg.getByRole('button', { name: 'Зберегти години' }).click()
+  await page.getByText('Чорні години збережено').waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Чорні години: 6 год' }).waitFor()
+  out(`${preview ? 'ok' : 'FAIL'} - black hours can be entered from the dashboard pop-up, with the live preview`)
+}
+
 // hours from a screenshot / pasted notes
 {
   await page.goto(BASE + '/')

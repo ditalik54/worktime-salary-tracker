@@ -9,6 +9,8 @@ import { useQuickAdd } from '../components/layout/QuickAdd'
 import { PageState } from '../components/PageState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { ImportHoursModal } from '../components/forms/ImportHoursModal'
+import { Modal } from '../components/ui/Modal'
+import { PeriodSummary } from '../components/period/PeriodSummary'
 import { StatCard } from '../components/ui/StatCard'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -17,7 +19,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { DistributionBars, EarningsChart, HoursChart } from '../components/charts/Charts'
 import { currentPeriod, nextPayment, payoutCents, remainingCents } from '../lib/selectors'
 import { fillMonths, monthlyStats, objectStats, totalsFor } from '../lib/stats'
-import { formatCents, formatDate, formatHoursH, formatMoney, formatMonthShort, formatPeriod, pluralUk, weekdayShort } from '../lib/format'
+import { formatCents, formatDate, formatHours, formatHoursH, formatMoney, formatMonthShort, formatPeriod, pluralUk, weekdayShort } from '../lib/format'
 import { diffDays, monthKey, shiftMonth } from '../lib/dates'
 import { toScaled } from '../lib/money'
 
@@ -38,6 +40,7 @@ function DashboardContent() {
   // '' = the current period; otherwise the start date of a stored period
   const [picked, setPicked] = useState('')
   const [importing, setImporting] = useState(false)
+  const [blackOpen, setBlackOpen] = useState(false)
   const pickedStored = picked ? periods.find((p) => p.period_start === picked) : undefined
   const cur = useMemo(
     () =>
@@ -222,6 +225,11 @@ function DashboardContent() {
               <TaxStatusBadge status={view.status} />
             </div>
             <TaxBreakdown view={view} currency={cur.stored?.currency ?? currency} />
+            {cur.stored && (
+              <Button variant="secondary" className="mt-3 w-full" onClick={() => setBlackOpen(true)}>
+                {toScaled(cur.stored.black_hours ?? 0) > 0 ? `Чорні години: ${formatHours(cur.stored.black_hours ?? 0)}` : 'Вписати чорні години'}
+              </Button>
+            )}
           </div>
         </Card>
         <Card>
@@ -283,6 +291,11 @@ function DashboardContent() {
         )}
       </Card>
       <ImportHoursModal open={importing} onClose={() => setImporting(false)} />
+      {cur.stored && (
+        <Modal open={blackOpen} onClose={() => setBlackOpen(false)} size="lg" title="Чорні години" description={`Період ${formatPeriod(cur.start, cur.end)}. Суми перераховуються одразу, поки ви вводите`}>
+          <PeriodSummary period={cur.stored} compact />
+        </Modal>
+      )}
     </div>
   )
 }
