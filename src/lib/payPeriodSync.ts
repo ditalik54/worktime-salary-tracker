@@ -1,5 +1,5 @@
 import { maxISO, minISO, type ISODate } from './dates'
-import { buildTimeline, paymentDateFor, type PeriodRule } from './periods'
+import { buildTimeline, paymentDateFor, periodForDate, type PeriodRule } from './periods'
 import { toScaled } from './money'
 import type { Numeric, PayBasis, PayPeriod, TaxParamsJson } from '../types/db'
 
@@ -175,5 +175,45 @@ export function emptyPeriodIds(
         !p.report_text &&
         !entryDates.some((d) => d >= p.period_start && d <= p.period_end),
     )
+    .map((p) => p.id)
+}
+
+/**
+ * Periods that no longer match the period rule (start day / payment day changed,
+ * possibly by mistake and back again). They are rebuilt automatically when nothing
+ * would be lost: no payments, no black hours, no edited report, and the same rate,
+ * deduction %, currency and pay basis as the current settings (so a closed period's
+ * history keeps its own numbers). Anything else stays as it is.
+ */
+export function misalignedPeriodIds(
+  periods: Array<
+    Pick<
+      PayPeriod,
+      'id' | 'period_start' | 'period_end' | 'payment_date' | 'paid_amount' | 'black_hours' | 'report_text' | 'pay_basis' | 'hourly_rate_snapshot' | 'tax_percentage_snapshot' | 'currency'
+    >
+  >,
+  settings: Pick<CurrentSettings, 'rule' | 'hourlyRate' | 'taxPercentage' | 'currency'> & { payBasis?: PayBasis },
+): string[] {
+  const candidates = periods.filter((p) => {
+    const r = periodForDate(p.period_start, settings.rule)
+    const aligned = r.start === p.period_start && r.end === p.period_end && p.payment_date === paymentDateFor(r, settings.rule.paymentDay)
+    if (aligned) return false
+    return (
+        toScaled(p.paid_amount) === 0 &&
+        toScaled(p.black_hours ?? 0) === 0 &&
+        !p.report_text &&
+        toScaled(p.hourly_rate_snapshot) === toScaled(settings.hourlyRate) &&
+        toScaled(p.tax_percentage_snapshot) === toScaled(settings.taxPercentage) &&
+        p.currency === settings.currency &&
+        (p.pay_basis ?? 'hourly') === (settings.payBasis ?? 'hourly')
+    )
+  })
+  // A period that has to stay (payments, black hours, …) blocks rebuilding its neighbours:
+  // otherwise the gap next to it would be recreated in the same shape on every load.
+  const ids = new Set(candidates.map((p) => p.id))
+  const kept = periods.filter((p) => !ids.has(p.id))
+  const overlapsKept = (r: { start: string; end: string }) => kept.some((k) => k.period_start <= r.end && r.start <= k.period_end)
+  return candidates
+    .filter((p) => !overlapsKept(periodForDate(p.period_start, settings.rule)) && !overlapsKept(periodForDate(p.period_end, settings.rule)))
     .map((p) => p.id)
 }

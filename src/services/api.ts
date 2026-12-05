@@ -160,9 +160,13 @@ export async function deletePeriod(id: string): Promise<void> {
   if (!res.data?.length) throw new Error('Період має виплати. Спочатку видаліть їх в «Історії виплат».')
 }
 
-/** Remove periods found empty (the filters repeat the checks in the database query). */
-export async function deleteEmptyPeriods(ids: string[]): Promise<void> {
-  const res = await supabase.from('pay_periods').delete().in('id', ids).eq('paid_amount', 0).eq('black_hours', 0).is('report_text', null).eq('total_hours', 0)
+/**
+ * Remove periods that are empty or no longer match the period rule, so they are rebuilt.
+ * The filters repeat the safety checks in the query: never a period with payments,
+ * black hours or an edited report.
+ */
+export async function deleteRebuildablePeriods(ids: string[]): Promise<void> {
+  const res = await supabase.from('pay_periods').delete().in('id', ids).eq('paid_amount', 0).eq('black_hours', 0).is('report_text', null)
   if (res.error) throw toAppError(res.error, 'Не вдалося прибрати порожні періоди')
 }
 

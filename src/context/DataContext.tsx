@@ -3,7 +3,7 @@ import * as api from '../services/api'
 import { toAppError } from '../services/errors'
 import { useAuth } from './AuthContext'
 import { todayISO } from '../lib/dates'
-import { emptyPeriodIds, isPlanEmpty, planPayPeriodSync, type TaxSnapshot } from '../lib/payPeriodSync'
+import { emptyPeriodIds, misalignedPeriodIds, isPlanEmpty, planPayPeriodSync, type TaxSnapshot } from '../lib/payPeriodSync'
 import { historyRow, manualHistoryRow, planTaxUpdates } from '../lib/taxSync'
 import type { PeriodRule } from '../lib/periods'
 import type { RateSource } from '../lib/stats'
@@ -82,23 +82,28 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   /** Create/finalize pay_periods rows, recompute tax breakdowns, then reload them. */
   const syncPeriods = useCallback(async (s: UserSettings, ents: WorkEntry[], storedIn: PayPeriod[]) => {
-    // periods without any hours, black hours, payments or edited report are removed automatically
+    const current0 = {
+      hourlyRate: s.hourly_rate,
+      taxPercentage: s.tax_percentage,
+      currency: s.currency,
+      rule: { startDay: s.period_start_day, paymentDay: s.payment_day },
+      tax: taxSnapshotOf(s),
+    }
+    // empty periods, and periods that no longer match the period rule (when nothing would be lost),
+    // are removed and rebuilt from the entries
     let stored = storedIn
-    const empty = emptyPeriodIds(stored, ents.map((e) => e.work_date), todayISO())
-    if (empty.length) {
-      await api.deleteEmptyPeriods(empty)
+    const rebuild = new Set([
+      ...emptyPeriodIds(stored, ents.map((e) => e.work_date), todayISO()),
+      ...misalignedPeriodIds(stored, { ...current0, payBasis: s.pay_basis }),
+    ])
+    if (rebuild.size) {
+      await api.deleteRebuildablePeriods([...rebuild])
       stored = await api.listPeriods()
     }
     const plan = planPayPeriodSync(
       ents.map((e) => e.work_date),
       todayISO(),
-      {
-        hourlyRate: s.hourly_rate,
-        taxPercentage: s.tax_percentage,
-        currency: s.currency,
-        rule: { startDay: s.period_start_day, paymentDay: s.payment_day },
-        tax: taxSnapshotOf(s),
-      },
+      current0,
       stored,
     )
     let current = stored

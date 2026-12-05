@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyPeriodIds, planPayPeriodSync, type StoredPeriodLike } from './payPeriodSync'
+import { emptyPeriodIds, misalignedPeriodIds, planPayPeriodSync, type StoredPeriodLike } from './payPeriodSync'
 import { DEFAULT_RULE } from './periods'
 
 const settings = { hourlyRate: 30, taxPercentage: 12, currency: 'PLN', rule: DEFAULT_RULE }
@@ -85,5 +85,28 @@ describe('empty periods are removed automatically', () => {
   ]
   it('only periods with no hours, black hours, payments or report, and never the current one', () => {
     expect(emptyPeriodIds(periods, ['2026-11-04'], '2026-12-05')).toEqual(['oct'])
+  })
+})
+
+describe('periods are rebuilt after the period rule changes', () => {
+  const rule = { startDay: 10, paymentDay: 25 }
+  const cur = { rule, hourlyRate: 2600, taxPercentage: 0, currency: 'SEK' }
+  const base = { paid_amount: 0, black_hours: 0, report_text: null, pay_basis: 'hourly' as const, hourly_rate_snapshot: 2600, tax_percentage_snapshot: 0, currency: 'SEK' }
+  const nov = { ...base, id: 'nov', period_start: '2026-11-01', period_end: '2026-11-30', payment_date: '2026-12-15' }
+  const dec = { ...base, id: 'dec', period_start: '2026-12-01', period_end: '2026-12-09', payment_date: '2026-12-25' }
+
+  it('old 1st-to-last periods are rebuilt when nothing would be lost', () => {
+    expect(misalignedPeriodIds([nov, dec], cur).sort()).toEqual(['dec', 'nov'])
+  })
+  it('aligned periods are left alone', () => {
+    const ok = { ...base, id: 'ok', period_start: '2026-11-10', period_end: '2026-12-09', payment_date: '2026-12-25' }
+    expect(misalignedPeriodIds([ok], cur)).toEqual([])
+    expect(misalignedPeriodIds([ok], { ...cur, rule: { startDay: 10, paymentDay: 20 } })).toEqual(['ok'])
+  })
+  it('a period with payments, black hours, a report or another rate is kept, and blocks its neighbour', () => {
+    expect(misalignedPeriodIds([{ ...nov, paid_amount: 10 }, dec], cur)).toEqual([])
+    expect(misalignedPeriodIds([{ ...nov, black_hours: 2 }], cur)).toEqual([])
+    expect(misalignedPeriodIds([{ ...nov, report_text: 'x' }], cur)).toEqual([])
+    expect(misalignedPeriodIds([{ ...nov, hourly_rate_snapshot: 2000 }], cur)).toEqual([])
   })
 })

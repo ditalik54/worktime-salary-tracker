@@ -204,6 +204,11 @@ await page.getByText('Відпускні 13% на чорні години').firs
 await page.getByText('Фактично отримано за період').first().waitFor()
 out('ok - black hours saved; Sweden adds 13 % holiday pay and the actual total')
 {
+  const card = page.locator('div.shadow-card').filter({ has: page.getByRole('heading', { name: 'Підсумок періоду' }) })
+  const opts = await card.getByLabel('Період').locator('option').allInnerTexts()
+  out(`${opts.length >= 1 && opts.some((o) => o.includes('поточний')) ? 'ok' : 'FAIL'} - summary has a period picker (${opts.length} periods)`)
+}
+{
   const report = page.getByLabel('Текст звіту')
   const txt = await report.inputValue()
   const lines = txt.split('\n')

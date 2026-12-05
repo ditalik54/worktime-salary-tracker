@@ -15,7 +15,7 @@ import { PageState } from '../components/PageState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { Input } from '../components/ui/Field'
+import { Input, Select } from '../components/ui/Field'
 import { Modal } from '../components/ui/Modal'
 import { Badge } from '../components/ui/Badge'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
@@ -43,11 +43,14 @@ function SalaryContent() {
   const [snapFor, setSnapFor] = useState<PayPeriod | null>(null)
   const [reopen, setReopen] = useState<PayPeriod | null>(null)
   const [toDelete, setToDelete] = useState<PayPeriod | null>(null)
+  const [summaryId, setSummaryId] = useState<string | null>(null)
   const cur = useMemo(() => currentPeriod(today, rule, periods), [today, rule, periods])
 
   if (!settings) return null
   const p = cur.stored
   const view = p ? periodView(p) : viewManual(0, 0, 'manual')
+  const sortedPeriods = [...periods].sort((a, b) => (a.period_start < b.period_start ? 1 : -1))
+  const summary = sortedPeriods.find((x) => x.id === summaryId) ?? p ?? sortedPeriods[0]
 
   const toggleFinal = async (period: PayPeriod) => {
     try {
@@ -103,11 +106,19 @@ function SalaryContent() {
         <TaxCalculator />
       </div>
 
-      {p && (
+      {summary && (
         <Card className="mt-6">
-          <CardHeader title="Підсумок періоду" subtitle={`${formatPeriod(p.period_start, p.period_end)} · офіційна зарплата, чорні години${toScaled(p.holiday_rate ?? 0) > 0 ? ', відпускні' : ''} і фактична сума`} />
-          <div className="p-5">
-            <PeriodSummary period={p} />
+          <CardHeader title="Підсумок періоду" subtitle={`Офіційна зарплата, чорні години${toScaled(summary.holiday_rate ?? 0) > 0 ? ', відпускні' : ''} і фактична сума. Виберіть будь-який період, щоб переглянути або змінити`} />
+          <div className="grid gap-4 p-5">
+            <Select label="Період" value={summary.id} onChange={(e) => setSummaryId(e.target.value)} containerClassName="sm:max-w-sm">
+              {sortedPeriods.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {formatPeriod(x.period_start, x.period_end)}
+                  {x.id === p?.id ? ' · поточний' : x.is_finalized ? ' · закритий' : ''}
+                </option>
+              ))}
+            </Select>
+            <PeriodSummary period={summary} />
           </div>
         </Card>
       )}
