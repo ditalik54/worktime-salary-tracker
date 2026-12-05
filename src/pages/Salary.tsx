@@ -5,7 +5,7 @@ import { TaxBreakdown, TaxStatusBadge } from '../components/tax/TaxBreakdown'
 import { TaxCalculator } from '../components/tax/TaxCalculator'
 import { PeriodSummary } from '../components/period/PeriodSummary'
 import { PeriodReportCard } from '../components/period/PeriodReportCard'
-import { holidayBalances, holidayHistory } from '../lib/holiday'
+import { holidayBalances, holidayHistory, withdrawalTax } from '../lib/holiday'
 import { periodView, viewManual } from '../lib/tax/view'
 import { contractLabel } from '../lib/tax/contracts'
 import { getCountry } from '../lib/geo'
@@ -329,6 +329,16 @@ function HolidayCard() {
                               {h.kind === 'in' ? '+' : '−'}
                               {formatCents(Math.abs(h.contributionCents), b.currency)}
                             </p>
+                            {h.kind === 'out' && (() => {
+                              const w = withdrawals.find((x) => x.id === h.periodId)
+                              const t = w && withdrawalTax(periods, { id: w.id, country: w.country, currency: w.currency, taken_on: w.taken_on, amountCents: toScaled(w.amount), created_at: w.created_at }, withdrawals)
+                              return t ? (
+                                <>
+                                  <p className="whitespace-nowrap text-[11px] text-muted">на руки {formatCents(t.netCents, b.currency)}</p>
+                                  <p className="whitespace-nowrap text-[11px] text-faint">податок {formatCents(t.taxCents, b.currency)}</p>
+                                </>
+                              ) : null
+                            })()}
                             <p className="whitespace-nowrap text-[11px] text-faint">баланс {formatCents(h.balanceCents, b.currency)}</p>
                           </div>
                           {h.kind === 'out' && (
@@ -371,7 +381,7 @@ function HolidayCard() {
 }
 
 function WithdrawModal({ fund, today, onClose }: { fund: { country: string; currency: string; max: number }; today: string; onClose(): void }) {
-  const { addWithdrawal } = useData()
+  const { addWithdrawal, periods, withdrawals } = useData()
   const toast = useToast()
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState(today)
@@ -379,12 +389,13 @@ function WithdrawModal({ fund, today, onClose }: { fund: { country: string; curr
   const [busy, setBusy] = useState(false)
   const value = parseMoney(amount)
   const error = amount && (value === null || value <= 0) ? 'Вкажіть суму більшу за нуль' : value !== null && toScaled(value) > fund.max ? `У фонді лише ${formatCents(fund.max, fund.currency)}` : undefined
+  const taxed = value !== null && value > 0 && !error ? withdrawalTax(periods, { country: fund.country, currency: fund.currency, taken_on: date, amountCents: toScaled(value) }, withdrawals) : null
   const save = async () => {
     if (value === null || value <= 0 || error) return
     setBusy(true)
     try {
       await addWithdrawal({ country: fund.country, currency: fund.currency, amount: value, taken_on: date, comment: comment.trim() || null })
-      toast.success(`Взято з фонду: ${formatCents(toScaled(value), fund.currency)}`)
+      toast.success(`Взято з фонду: ${formatCents(toScaled(value), fund.currency)}${taxed ? `, на руки ${formatCents(taxed.netCents, fund.currency)}` : ''}`)
       onClose()
     } catch (e) {
       toast.error((e as Error).message)
@@ -415,6 +426,25 @@ function WithdrawModal({ fund, today, onClose }: { fund: { country: string; curr
         <Input label="Сума" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} suffix={fund.currency} error={error} data-autofocus />
         <Input label="Дата" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         <Input label="Коментар" placeholder="напр. відпустка в липні" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} />
+        {taxed && (
+          <dl className="tabular grid gap-1.5 rounded-lg bg-surface-2 p-3 text-sm">
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted">З фонду (брутто)</dt>
+              <dd>{formatCents(taxed.grossCents, fund.currency)}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted">Податок{taxed.table ? ` (таблиця ${taxed.table})` : ''}</dt>
+              <dd>− {formatCents(taxed.taxCents, fund.currency)}</dd>
+            </div>
+            <div className="flex justify-between gap-3 border-t border-line pt-1.5 font-semibold">
+              <dt>На руки</dt>
+              <dd className="text-accent">{formatCents(taxed.netCents, fund.currency)}</dd>
+            </div>
+            <p className="text-[11px] text-faint">
+              Відпускні оподатковуються як зарплата: суму додано до зарплати періоду {formatPeriod(taxed.period.period_start, taxed.period.period_end)} і застосовано вашу податкову таблицю.
+            </p>
+          </dl>
+        )}
       </div>
     </Modal>
   )

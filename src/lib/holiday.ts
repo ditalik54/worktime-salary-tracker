@@ -1,4 +1,5 @@
 import { toScaled } from './money'
+import { calculateWithRule, supportFor, type TaxParams } from './tax/engine'
 import type { HolidayWithdrawal, PayPeriod } from '../types/db'
 
 /** Countries where holiday pay is calculated (rate set per period by the database). */
@@ -90,4 +91,51 @@ export function holidayHistory(
     balance += x.contributionCents
     return { ...x, balanceCents: balance }
   })
+}
+
+export interface WithdrawalTax {
+  grossCents: number
+  taxCents: number
+  netCents: number
+  /** the pay period whose salary the withdrawal is taxed together with */
+  period: Pick<PayPeriod, 'id' | 'period_start' | 'period_end'>
+  table: number | null
+}
+
+/**
+ * Tax on money taken from the Swedish holiday fund. Holiday pay is taxed like salary:
+ * it is added to the salary of the pay period it is paid in and the tax table of that
+ * period is applied, so the tax is table(salary + earlier withdrawals + this one) minus
+ * table(salary + earlier withdrawals). Returns null when there is no Swedish period or
+ * no verified rule to use.
+ */
+export function withdrawalTax(
+  periods: PayPeriod[],
+  w: { id?: string; country: string; currency: string; taken_on: string; amountCents: number; created_at?: string },
+  withdrawals: HolidayWithdrawal[] = [],
+): WithdrawalTax | null {
+  if (w.country !== 'SE' || w.amountCents <= 0) return null
+  const se = periods.filter((p) => p.work_country === 'SE' && p.currency === w.currency).sort((a, b) => (a.period_start < b.period_start ? -1 : 1))
+  const period = se.find((p) => p.period_start <= w.taken_on && w.taken_on <= p.period_end) ?? [...se].reverse().find((p) => p.period_start <= w.taken_on) ?? se[0]
+  if (!period) return null
+  const support = supportFor({
+    workCountry: 'SE',
+    taxResidence: period.tax_residence ?? 'SE',
+    contract: period.contract_type,
+    payDate: period.payment_date ?? period.period_end,
+    taxYear: period.tax_year,
+  })
+  if (!support.rule) return null
+  // earlier withdrawals paid in the same period are already on top of the salary
+  const earlier = withdrawals
+    .filter((x) => x.id !== w.id && x.country === w.country && x.currency === w.currency && x.taken_on >= period.period_start && x.taken_on <= period.period_end)
+    .filter((x) => (w.id ? x.taken_on < w.taken_on || (x.taken_on === w.taken_on && x.created_at < (w.created_at ?? '')) : true))
+    .reduce((s, x) => s + toScaled(x.amount), 0)
+  const params = (period.tax_params ?? {}) as TaxParams
+  const base = toScaled(period.gross_salary) + earlier
+  const before = calculateWithRule(support.rule, base, params).totalDeductionsCents
+  const after = calculateWithRule(support.rule, base + w.amountCents, params).totalDeductionsCents
+  const taxCents = Math.max(after - before, 0)
+  const table = Number((params as { seTable?: unknown }).seTable) || null
+  return { grossCents: w.amountCents, taxCents, netCents: w.amountCents - taxCents, period, table }
 }
