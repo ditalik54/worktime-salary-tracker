@@ -9,7 +9,7 @@
  */
 import { describe, expect, it, beforeAll } from 'vitest'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { planPayPeriodSync } from '../../src/lib/payPeriodSync'
+import { planPayPeriodSync, planRealign } from '../../src/lib/payPeriodSync'
 import { periodForDate } from '../../src/lib/periods'
 
 const url = process.env.SUPABASE_TEST_URL
@@ -253,7 +253,7 @@ run('Supabase integration — black hours, period report, Swedish holiday pay', 
     V = await newUser('black-other')
   })
 
-  it('Swedish period: holiday pay 13 % kept apart, black hours paid ×1.13 without tax', async () => {
+  it('Swedish period: holiday pay 13 % kept apart, black hours taken out of the official hours and paid ×1.13 without tax', async () => {
     const { data: o } = await U.sb.from('work_objects').insert({ name: '7380 Vargen' }).select().single()
     await U.sb.from('work_entries').insert([{ work_object_id: o.id, work_date: '2027-03-12', hours: 10 }])
     const { data: p, error } = await U.sb
@@ -267,10 +267,12 @@ run('Supabase integration — black hours, period report, Swedish holiday pay', 
     const up = await U.sb.from('pay_periods').update({ black_hours: 5 }).eq('id', seId).select().single()
     expect(up.error).toBeNull()
     expect(Number(up.data.total_hours)).toBe(10)
-    expect(Number(up.data.tax_amount)).toBe(400)
+    expect(Number(up.data.official_hours)).toBe(5)
+    expect(Number(up.data.gross_salary)).toBe(1000)
+    expect(Number(up.data.tax_amount)).toBe(200)
     expect(Number(up.data.black_pay)).toBe(1000)
     expect(Number(up.data.black_holiday_pay)).toBe(130)
-    expect(Number(up.data.actual_total)).toBe(1600 + 1130)
+    expect(Number(up.data.actual_total)).toBe(800 + 1130)
   })
 
   it('edited report text is saved and can be reset', async () => {
@@ -308,5 +310,35 @@ run('Supabase integration — deleting a pay period', () => {
     expect(blocked.data).toHaveLength(0)
     const { data: still } = await U.sb.from('pay_periods').select('id').eq('id', p2.data.id)
     expect(still).toHaveLength(1)
+  })
+})
+
+run('Supabase integration — period rule changed', () => {
+  it('all periods, paid and closed ones too, follow the new rule; payments move along', async () => {
+    const U = await newUser('realign-user')
+    const { data: o } = await U.sb.from('work_objects').insert({ name: 'Mineral' }).select().single()
+    const days = ['2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08']
+    await U.sb.from('work_entries').insert(days.map((d) => ({ work_object_id: o.id, work_date: d, hours: 12 })))
+    const base = { hourly_rate_snapshot: 2600, tax_percentage_snapshot: 0, currency: 'SEK', is_finalized: true }
+    const { data: olds } = await U.sb.from('pay_periods').insert([
+      { ...base, period_start: '2026-11-01', period_end: '2026-11-30', payment_date: '2026-12-15' },
+      { ...base, period_start: '2026-12-01', period_end: '2026-12-09', payment_date: '2026-12-25' },
+    ]).select()
+    await U.sb.from('salary_payments').insert([
+      { pay_period_id: olds![0].id, amount: 104832, payment_date: '2026-12-05' },
+      { pay_period_id: olds![1].id, amount: 12, payment_date: '2026-12-05' },
+    ])
+    const { data: stored } = await U.sb.from('pay_periods').select('*')
+    const { data: ents } = await U.sb.from('work_entries').select('work_date, hours')
+    const layout = planRealign(stored!, ents!, '2026-12-05', { hourlyRate: 2600, taxPercentage: 0, currency: 'SEK', rule: { startDay: 10, paymentDay: 25 } })!
+    const res = await U.sb.rpc('realign_pay_periods', { p_expected: stored!.map((p) => p.id), p_periods: layout })
+    expect(res.error).toBeNull()
+    const { data: now } = await U.sb.from('pay_periods').select('period_start, period_end, payment_date, total_hours, paid_amount').order('period_start')
+    expect(now!.map((p) => [p.period_start, p.period_end, p.payment_date, Number(p.total_hours), Number(p.paid_amount)])).toEqual([
+      ['2026-10-10', '2026-11-09', '2026-11-25', 60, 104832],
+      ['2026-11-10', '2026-12-09', '2026-12-25', 0, 12],
+    ])
+    const { data: pays } = await U.sb.from('salary_payments').select('id')
+    expect(pays).toHaveLength(2)
   })
 })

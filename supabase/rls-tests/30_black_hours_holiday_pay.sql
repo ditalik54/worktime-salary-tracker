@@ -26,21 +26,23 @@ select tests.ok((select actual_total = 1600 and black_total = 0 from public.pay_
                 'without black hours the payout is the net salary');
 
 update public.pay_periods set black_hours = 5 where id = tests.id('pSE');
-select tests.ok((select black_pay = 1000 and black_holiday_pay = 130 and black_total = 1130 and actual_total = 2730
-                 and total_hours = 10 and gross_salary = 2000 and tax_amount = 400
+select tests.ok((select black_pay = 1000 and black_holiday_pay = 130 and black_total = 1130
+                 and total_hours = 10 and official_hours = 5 and worked_gross = 2000
+                 and gross_salary = 1000 and tax_amount = 200 and net_salary = 800 and holiday_pay = 130 and actual_total = 1930
                  from public.pay_periods where id = tests.id('pSE')),
-                'black hours: 5 x 200 = 1000, +13 % = 1130, untaxed, payout 1600 + 1130; official hours, gross and tax unchanged');
+                'black hours come out of the worked hours: 10 h worked, 5 black -> official 5 h = 1000 gross, net 800; black 1000 +13 % = 1130; payout 1930');
 
-insert into public.salary_payments (pay_period_id, amount, payment_date) values (tests.id('pSE'), 1600, '2027-04-25');
+insert into public.salary_payments (pay_period_id, amount, payment_date) values (tests.id('pSE'), 800, '2027-04-25');
 select tests.ok((select status from public.pay_periods where id = tests.id('pSE')) = 'partially_paid',
-                'paying only the net leaves the period partially paid when black pay is due');
+                'paying only the official net leaves the period partially paid when black pay is due');
 insert into public.salary_payments (pay_period_id, amount, payment_date) values (tests.id('pSE'), 1130, '2027-04-25');
 select tests.ok((select status from public.pay_periods where id = tests.id('pSE')) = 'paid', 'paying net + black total marks it paid');
 
 update public.pay_periods set is_finalized = true where id = tests.id('pSE');
 update public.pay_periods set black_hours = 6 where id = tests.id('pSE');
-select tests.ok((select black_total = 1356 and actual_total = 2956 and holiday_pay = 260 from public.pay_periods where id = tests.id('pSE')),
-                'black hours stay editable on a closed period and everything recalculates (6 x 200 x 1.13 = 1356)');
+select tests.ok((select black_total = 1356 and official_hours = 4 and gross_salary = 800 and net_salary = 640 and actual_total = 1996
+                 and holiday_pay = 104 and status = 'partially_paid' from public.pay_periods where id = tests.id('pSE')),
+                'black hours stay editable on a closed period and everything recalculates (4 h official = 800; 6 x 200 x 1.13 = 1356)');
 select tests.ok((select count(*) from public.pay_periods where id = tests.id('pSE')) = 1, 'one row per period: holiday pay cannot be counted twice');
 select tests.fails($$update public.pay_periods set black_hours = -1 where id = tests.id('pSE')$$, 'negative black hours rejected');
 select tests.fails($$update public.pay_periods set black_hours = 745 where id = tests.id('pSE')$$, 'more black hours than a month has rejected');
@@ -54,9 +56,13 @@ insert into public.pay_periods (period_start, period_end, payment_date, hourly_r
                                 work_country, tax_residence, contract_type, pay_basis, black_hours)
 values ('2027-05-10', '2027-06-09', '2027-06-25', 30, 10, 'PLN', 'PL', 'PL', 'manual', 'hourly', 4);
 select tests.ok((select holiday_rate = 0 and holiday_pay = 0 and black_pay = 120 and black_holiday_pay = 0 and black_total = 120
-                 and net_salary = 270 and actual_total = 390
+                 and official_hours = 6 and gross_salary = 180 and net_salary = 162 and actual_total = 282
                  from public.pay_periods where period_start = '2027-05-10'),
-                'Poland: no 13 %, black hours paid at the plain rate');
+                'Poland: no 13 %, black hours paid at the plain rate and taken out of the official 10 h');
+update public.pay_periods set black_hours = 12 where period_start = '2027-05-10';
+select tests.ok((select official_hours = 0 and gross_salary = 0 and black_pay = 360 from public.pay_periods where period_start = '2027-05-10'),
+                'more black hours than worked: official salary never goes below 0');
+update public.pay_periods set black_hours = 4 where period_start = '2027-05-10';
 
 -- deleting a period (no payments): its saved calculations go with it, entries stay
 insert into public.tax_calculations (pay_period_id, reason, work_country, tax_residence, contract_type, currency, status, gross, total_deductions, net, breakdown)

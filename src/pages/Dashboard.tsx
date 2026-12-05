@@ -107,7 +107,7 @@ function DashboardContent() {
       <section aria-label="Показники поточного періоду" className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label="Години"
-          value={formatHoursH(money.hoursH + blackH)}
+          value={formatHoursH(money.hoursH)}
           hint={blackH ? `з них чорних ${formatHoursH(blackH)}` : 'у поточному періоді'}
           icon={<Clock />}
           tone="info"

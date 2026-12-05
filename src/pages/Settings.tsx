@@ -131,7 +131,7 @@ function SalarySettingsForm({ settings }: { settings: UserSettings }) {
           />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Select label="Початок періоду (день місяця)" value={startDay} onChange={(e) => setStartDay(e.target.value)} hint="1–28. Періоди без виплат і чорних годин перебудуються автоматично">
+          <Select label="Початок періоду (день місяця)" value={startDay} onChange={(e) => setStartDay(e.target.value)} hint="1–28. Усі періоди перебудуються під нове правило, виплати й чорні години перенесуться">
             {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
               <option key={d}>{d}</option>
             ))}

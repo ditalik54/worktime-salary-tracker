@@ -108,6 +108,10 @@ export interface PayPeriod {
   monthly_salary_snapshot: Numeric
   /** black hours for the whole period (entered once, untaxed, not in the official report) */
   black_hours?: Numeric
+  /** worked hours minus black hours (hourly pay) */
+  official_hours?: Numeric
+  /** value of all worked hours before black hours are taken out */
+  worked_gross?: Numeric
   black_pay?: Numeric
   /** holiday pay rate in % (13 in Sweden, 0 elsewhere), set by the database from work_country */
   holiday_rate?: Numeric

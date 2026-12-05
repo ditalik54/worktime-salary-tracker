@@ -3,7 +3,7 @@ import * as api from '../services/api'
 import { toAppError } from '../services/errors'
 import { useAuth } from './AuthContext'
 import { todayISO } from '../lib/dates'
-import { emptyPeriodIds, misalignedPeriodIds, isPlanEmpty, planPayPeriodSync, type TaxSnapshot } from '../lib/payPeriodSync'
+import { emptyPeriodIds, isPlanEmpty, planRealign, planPayPeriodSync, type TaxSnapshot } from '../lib/payPeriodSync'
 import { historyRow, manualHistoryRow, planTaxUpdates } from '../lib/taxSync'
 import type { PeriodRule } from '../lib/periods'
 import type { RateSource } from '../lib/stats'
@@ -89,15 +89,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
       rule: { startDay: s.period_start_day, paymentDay: s.payment_day },
       tax: taxSnapshotOf(s),
     }
-    // empty periods, and periods that no longer match the period rule (when nothing would be lost),
-    // are removed and rebuilt from the entries
     let stored = storedIn
-    const rebuild = new Set([
-      ...emptyPeriodIds(stored, ents.map((e) => e.work_date), todayISO()),
-      ...misalignedPeriodIds(stored, { ...current0, payBasis: s.pay_basis }),
-    ])
-    if (rebuild.size) {
-      await api.deleteRebuildablePeriods([...rebuild])
+    // the period rule changed: every period (closed ones and ones with payments too)
+    // is rebuilt to the new rule in one transaction; payments and black hours move along
+    const layout = planRealign(stored, ents, todayISO(), current0)
+    if (layout) {
+      try {
+        await api.realignPeriods(stored.map((p) => p.id), layout)
+      } catch (err) {
+        // e.g. the database function is not installed yet: keep the periods as they are
+        console.warn('Period rebuild skipped:', (err as Error).message)
+      }
+      stored = await api.listPeriods()
+      setPayments(await api.listPayments())
+    }
+    // periods that hold nothing are removed
+    const empty = emptyPeriodIds(stored, ents.map((e) => e.work_date), todayISO())
+    if (empty.length) {
+      await api.deleteRebuildablePeriods(empty)
       stored = await api.listPeriods()
     }
     const plan = planPayPeriodSync(
@@ -122,7 +131,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
     if (current !== storedIn) {
       setPeriods(current)
-      if (taxPlan.length || plan.finalize.length) setTaxCalcs(await api.listTaxCalculations())
+      if (layout || taxPlan.length || plan.finalize.length) setTaxCalcs(await api.listTaxCalculations())
     }
     return current
   }, [])
@@ -244,11 +253,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       },
       async saveSettings(input) {
         if (!userId || !settings) return
-        const ruleChanged =
-          (input.period_start_day !== undefined && input.period_start_day !== settings.period_start_day) ||
-          (input.payment_day !== undefined && input.payment_day !== settings.payment_day)
         const s = await api.updateSettings(userId, input)
-        if (ruleChanged) await api.deleteOpenUnpaidPeriods()
         setSettings(s)
         const per = await api.listPeriods()
         setPeriods(per)

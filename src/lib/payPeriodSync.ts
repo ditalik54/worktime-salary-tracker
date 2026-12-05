@@ -1,5 +1,5 @@
-import { maxISO, minISO, type ISODate } from './dates'
-import { buildTimeline, paymentDateFor, periodForDate, type PeriodRule } from './periods'
+import { diffDays, maxISO, minISO, type ISODate } from './dates'
+import { buildTimeline, listPeriods, paymentDateFor, periodForDate, type PeriodRule } from './periods'
 import { toScaled } from './money'
 import type { Numeric, PayBasis, PayPeriod, TaxParamsJson } from '../types/db'
 
@@ -178,42 +178,146 @@ export function emptyPeriodIds(
     .map((p) => p.id)
 }
 
+export interface RealignPeriod {
+  period_start: ISODate
+  period_end: ISODate
+  payment_date: ISODate
+  hourly_rate_snapshot: Numeric
+  tax_percentage_snapshot: Numeric
+  currency: string
+  is_finalized: boolean
+  work_country: string | null
+  tax_residence: string | null
+  contract_type: string
+  tax_year: number | null
+  tax_params: TaxParamsJson
+  pay_basis: PayBasis
+  monthly_salary_snapshot: Numeric
+  tax_rule_version: string | null
+  black_hours: number
+  report_text: string | null
+  /** old periods whose payments (and black hours) move here */
+  source_ids: string[]
+}
+
+type RealignSource = StoredPeriodLike &
+  Pick<PayPeriod, 'paid_amount'> &
+  Partial<Pick<PayPeriod, 'black_hours' | 'report_text' | 'tax_rule_version'>>
+
+/** True when the period matches the rule exactly (range and payment date). */
+export function isAligned(p: Pick<PayPeriod, 'period_start' | 'period_end' | 'payment_date'>, rule: PeriodRule): boolean {
+  const r = periodForDate(p.period_start, rule)
+  return r.start === p.period_start && r.end === p.period_end && p.payment_date === paymentDateFor(r, rule.paymentDay)
+}
+
+const overlapDays = (a: { start: ISODate; end: ISODate }, b: { start: ISODate; end: ISODate }) => {
+  const s = maxISO(a.start, b.start)
+  const e = minISO(a.end, b.end)
+  return s > e ? 0 : diffDays(e, s) + 1
+}
+
 /**
- * Periods that no longer match the period rule (start day / payment day changed,
- * possibly by mistake and back again). They are rebuilt automatically when nothing
- * would be lost: no payments, no black hours, no edited report, and the same rate,
- * deduction %, currency and pay basis as the current settings (so a closed period's
- * history keeps its own numbers). Anything else stays as it is.
+ * When the period rule changed, every stored period that no longer matches it is
+ * rebuilt — closed ones and ones with payments too, so all screens follow the new
+ * settings. Returns the complete new layout (null when everything is aligned):
+ *
+ * - new periods: every rule period that has work entries, contains today, or receives
+ *   payments / black hours / monthly pay from an old period;
+ * - each old period moves to the new period that holds most of its worked hours
+ *   (then most shared days, then the later one): its payments and black hours go there;
+ * - a closed new period keeps the rate / deductions / tax snapshot of the old period that
+ *   covered most of its hours, an open one follows the current settings;
+ * - an edited report is kept only when the range did not change (otherwise the
+ *   automatic report is generated from the entries again).
  */
-export function misalignedPeriodIds(
-  periods: Array<
-    Pick<
-      PayPeriod,
-      'id' | 'period_start' | 'period_end' | 'payment_date' | 'paid_amount' | 'black_hours' | 'report_text' | 'pay_basis' | 'hourly_rate_snapshot' | 'tax_percentage_snapshot' | 'currency'
-    >
-  >,
-  settings: Pick<CurrentSettings, 'rule' | 'hourlyRate' | 'taxPercentage' | 'currency'> & { payBasis?: PayBasis },
-): string[] {
-  const candidates = periods.filter((p) => {
-    const r = periodForDate(p.period_start, settings.rule)
-    const aligned = r.start === p.period_start && r.end === p.period_end && p.payment_date === paymentDateFor(r, settings.rule.paymentDay)
-    if (aligned) return false
-    return (
-        toScaled(p.paid_amount) === 0 &&
-        toScaled(p.black_hours ?? 0) === 0 &&
-        !p.report_text &&
-        toScaled(p.hourly_rate_snapshot) === toScaled(settings.hourlyRate) &&
-        toScaled(p.tax_percentage_snapshot) === toScaled(settings.taxPercentage) &&
-        p.currency === settings.currency &&
-        (p.pay_basis ?? 'hourly') === (settings.payBasis ?? 'hourly')
-    )
+export function planRealign(
+  periods: RealignSource[],
+  entries: Array<{ work_date: ISODate; hours: Numeric }>,
+  today: ISODate,
+  settings: CurrentSettings,
+): RealignPeriod[] | null {
+  const rule = settings.rule
+  if (periods.every((p) => isAligned(p, rule))) return null
+
+  const hoursIn = (r: { start: ISODate; end: ISODate }) =>
+    entries.reduce((a, e) => (e.work_date >= r.start && e.work_date <= r.end ? a + toScaled(e.hours) : a), 0)
+  const rangeOf = (p: RealignSource) => ({ start: p.period_start, end: p.period_end })
+  const inter = (a: { start: ISODate; end: ISODate }, b: { start: ISODate; end: ISODate }) => ({
+    start: maxISO(a.start, b.start),
+    end: minISO(a.end, b.end),
   })
-  // A period that has to stay (payments, black hours, …) blocks rebuilding its neighbours:
-  // otherwise the gap next to it would be recreated in the same shape on every load.
-  const ids = new Set(candidates.map((p) => p.id))
-  const kept = periods.filter((p) => !ids.has(p.id))
-  const overlapsKept = (r: { start: string; end: string }) => kept.some((k) => k.period_start <= r.end && r.start <= k.period_end)
-  return candidates
-    .filter((p) => !overlapsKept(periodForDate(p.period_start, settings.rule)) && !overlapsKept(periodForDate(p.period_end, settings.rule)))
-    .map((p) => p.id)
+
+  // where every old period goes
+  const target = new Map<string, { start: ISODate; end: ISODate }>()
+  for (const p of periods) {
+    const cands = listPeriods(p.period_start, p.period_end, rule)
+    let best = cands[0]
+    let bestKey = [-1, -1]
+    for (const c of cands) {
+      const key = [hoursIn(inter(c, rangeOf(p))), overlapDays(c, rangeOf(p))]
+      if (key[0] > bestKey[0] || (key[0] === bestKey[0] && key[1] >= bestKey[1])) {
+        best = c
+        bestKey = key
+      }
+    }
+    target.set(p.id, best)
+  }
+
+  const keep = new Map<ISODate, { start: ISODate; end: ISODate }>()
+  const add = (r: { start: ISODate; end: ISODate }) => keep.set(r.start, r)
+  for (const e of entries) add(periodForDate(e.work_date, rule))
+  add(periodForDate(today, rule))
+  for (const p of periods) {
+    const holds = toScaled(p.paid_amount) > 0 || toScaled(p.black_hours ?? 0) > 0 || (p.pay_basis ?? 'hourly') === 'monthly'
+    if (holds) add(target.get(p.id)!)
+  }
+
+  const rate = toScaled(settings.hourlyRate) / 100
+  const tax = toScaled(settings.taxPercentage) / 100
+  const snap = settings.tax ?? MANUAL_SNAPSHOT
+
+  return [...keep.values()]
+    .sort((a, b) => (a.start < b.start ? -1 : 1))
+    .map((r) => {
+      const sources = periods.filter((p) => {
+        const t = target.get(p.id)!
+        return t.start === r.start
+      })
+      // the old period that covered most of this one's hours / days
+      let owner: RealignSource | undefined
+      let ownerKey = [0, 0]
+      for (const p of periods) {
+        const d = overlapDays(r, rangeOf(p))
+        if (!d) continue
+        const key = [hoursIn(inter(r, rangeOf(p))), d]
+        if (!owner || key[0] > ownerKey[0] || (key[0] === ownerKey[0] && key[1] > ownerKey[1])) {
+          owner = p
+          ownerKey = key
+        }
+      }
+      const closed = r.end < today
+      const fromOwner = closed && owner
+      const black = sources.reduce((a, p) => a + toScaled(p.black_hours ?? 0), 0) / 100
+      const sameRange = owner && owner.period_start === r.start && owner.period_end === r.end
+      return {
+        period_start: r.start,
+        period_end: r.end,
+        payment_date: paymentDateFor(r, rule.paymentDay),
+        hourly_rate_snapshot: fromOwner ? owner!.hourly_rate_snapshot : rate,
+        tax_percentage_snapshot: fromOwner ? owner!.tax_percentage_snapshot : tax,
+        currency: fromOwner ? owner!.currency : settings.currency,
+        is_finalized: closed,
+        work_country: fromOwner ? (owner!.work_country ?? null) : snap.work_country,
+        tax_residence: fromOwner ? (owner!.tax_residence ?? null) : snap.tax_residence,
+        contract_type: fromOwner ? (owner!.contract_type ?? 'manual') : snap.contract_type,
+        tax_year: fromOwner ? (owner!.tax_year ?? null) : snap.tax_year,
+        tax_params: fromOwner ? (owner!.tax_params ?? {}) : snap.tax_params,
+        pay_basis: fromOwner ? (owner!.pay_basis ?? 'hourly') : snap.pay_basis,
+        monthly_salary_snapshot: fromOwner ? (owner!.monthly_salary_snapshot ?? 0) : snap.monthly_salary_snapshot,
+        tax_rule_version: fromOwner ? (owner!.tax_rule_version ?? null) : null,
+        black_hours: Math.min(black, 744),
+        report_text: sameRange ? (owner!.report_text ?? null) : null,
+        source_ids: sources.map((p) => p.id),
+      }
+    })
 }

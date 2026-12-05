@@ -320,7 +320,7 @@ function SnapshotModal({ period, onClose }: { period: PayPeriod | null; onClose(
   }
   const r = parseMoney(rate)
   const t = parsePercent(tax)
-  const preview = period && r !== null && t !== null ? calculateSalary({ hoursH: toScaled(period.total_hours), rateCents: toScaled(r), taxBp: toScaled(t) }) : null
+  const preview = period && r !== null && t !== null ? calculateSalary({ hoursH: toScaled(period.official_hours ?? period.total_hours), rateCents: toScaled(r), taxBp: toScaled(t) }) : null
 
   return (
     <Modal
@@ -367,7 +367,7 @@ function SnapshotModal({ period, onClose }: { period: PayPeriod | null; onClose(
       </div>
       {preview && period && (
         <p className="tabular mt-4 rounded-md bg-surface-2 px-4 py-3 text-sm">
-          {formatHours(period.total_hours)} → брутто <b>{formatCents(preview.grossCents, period.currency)}</b>, нетто <b>{formatCents(preview.netCents, period.currency)}</b>
+          {formatHours(period.official_hours ?? period.total_hours)} → брутто <b>{formatCents(preview.grossCents, period.currency)}</b>, нетто <b>{formatCents(preview.netCents, period.currency)}</b>
         </p>
       )}
     </Modal>

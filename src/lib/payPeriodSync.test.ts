@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyPeriodIds, misalignedPeriodIds, planPayPeriodSync, type StoredPeriodLike } from './payPeriodSync'
+import { emptyPeriodIds, planPayPeriodSync, planRealign, type StoredPeriodLike } from './payPeriodSync'
 import { DEFAULT_RULE } from './periods'
 
 const settings = { hourlyRate: 30, taxPercentage: 12, currency: 'PLN', rule: DEFAULT_RULE }
@@ -88,25 +88,53 @@ describe('empty periods are removed automatically', () => {
   })
 })
 
-describe('periods are rebuilt after the period rule changes', () => {
+describe('planRealign: all periods follow a changed period rule', () => {
   const rule = { startDay: 10, paymentDay: 25 }
   const cur = { rule, hourlyRate: 2600, taxPercentage: 0, currency: 'SEK' }
-  const base = { paid_amount: 0, black_hours: 0, report_text: null, pay_basis: 'hourly' as const, hourly_rate_snapshot: 2600, tax_percentage_snapshot: 0, currency: 'SEK' }
-  const nov = { ...base, id: 'nov', period_start: '2026-11-01', period_end: '2026-11-30', payment_date: '2026-12-15' }
-  const dec = { ...base, id: 'dec', period_start: '2026-12-01', period_end: '2026-12-09', payment_date: '2026-12-25' }
+  const base = {
+    paid_amount: 0, black_hours: 0, report_text: null, pay_basis: 'hourly' as const,
+    hourly_rate_snapshot: 2600, tax_percentage_snapshot: 0, currency: 'SEK', is_finalized: true,
+  }
+  // the real case: old 1st-to-last periods, both with payments, entries 4–8 Nov
+  const nov = { ...base, id: 'nov', period_start: '2026-11-01', period_end: '2026-11-30', payment_date: '2026-12-15', paid_amount: 104832 }
+  const dec = { ...base, id: 'dec', period_start: '2026-12-01', period_end: '2026-12-09', payment_date: '2026-12-25', paid_amount: 12 }
+  const entries = ['2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08'].map((d) => ({ work_date: d, hours: 12 }))
 
-  it('old 1st-to-last periods are rebuilt when nothing would be lost', () => {
-    expect(misalignedPeriodIds([nov, dec], cur).sort()).toEqual(['dec', 'nov'])
-  })
-  it('aligned periods are left alone', () => {
+  it('nothing to do when every period matches the rule', () => {
     const ok = { ...base, id: 'ok', period_start: '2026-11-10', period_end: '2026-12-09', payment_date: '2026-12-25' }
-    expect(misalignedPeriodIds([ok], cur)).toEqual([])
-    expect(misalignedPeriodIds([ok], { ...cur, rule: { startDay: 10, paymentDay: 20 } })).toEqual(['ok'])
+    expect(planRealign([ok], entries, '2026-12-05', cur)).toBeNull()
+    expect(planRealign([ok], [], '2026-12-05', { ...cur, rule: { startDay: 10, paymentDay: 20 } })).not.toBeNull()
   })
-  it('a period with payments, black hours, a report or another rate is kept, and blocks its neighbour', () => {
-    expect(misalignedPeriodIds([{ ...nov, paid_amount: 10 }, dec], cur)).toEqual([])
-    expect(misalignedPeriodIds([{ ...nov, black_hours: 2 }], cur)).toEqual([])
-    expect(misalignedPeriodIds([{ ...nov, report_text: 'x' }], cur)).toEqual([])
-    expect(misalignedPeriodIds([{ ...nov, hourly_rate_snapshot: 2000 }], cur)).toEqual([])
+
+  it('rebuilds closed periods with payments; payments follow the worked hours', () => {
+    const out = planRealign([nov, dec], entries, '2026-12-05', cur)!
+    expect(out.map((p) => [p.period_start, p.period_end, p.payment_date, p.is_finalized, p.source_ids])).toEqual([
+      ['2026-10-10', '2026-11-09', '2026-11-25', true, ['nov']],
+      ['2026-11-10', '2026-12-09', '2026-12-25', false, ['dec']],
+    ])
+  })
+
+  it('closed periods keep the old snapshot, open ones follow the settings', () => {
+    const old = { ...nov, hourly_rate_snapshot: 2000, paid_amount: 0 }
+    const out = planRealign([old], entries, '2026-12-05', { ...cur, hourlyRate: 3000 })!
+    expect(out[0].hourly_rate_snapshot).toBe(2000)
+    expect(out[1].hourly_rate_snapshot).toBe(3000)
+  })
+
+  it('black hours move with their period, an edited report survives only an unchanged range', () => {
+    const a = { ...base, id: 'a', period_start: '2026-11-10', period_end: '2026-12-09', payment_date: '2026-12-20', black_hours: 5, report_text: 'mine' }
+    const out = planRealign([a], [], '2026-12-05', cur)!
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ black_hours: 5, report_text: 'mine', payment_date: '2026-12-25', source_ids: ['a'] })
+    const moved = planRealign([{ ...dec, black_hours: 3, report_text: 'x' }], [], '2026-12-05', cur)!
+    expect(moved[0]).toMatchObject({ period_start: '2026-11-10', black_hours: 3, report_text: null })
+  })
+
+  it('empty old periods disappear, every period with payments is mapped once', () => {
+    const empty = { ...base, id: 'e', period_start: '2026-08-01', period_end: '2026-08-31', payment_date: '2026-09-15' }
+    const out = planRealign([empty, nov, dec], entries, '2026-12-05', cur)!
+    const ids = out.flatMap((p) => p.source_ids)
+    expect(ids.filter((i) => i === 'nov' || i === 'dec').sort()).toEqual(['dec', 'nov'])
+    expect(out.every((p) => p.period_start >= '2026-10-10')).toBe(true)
   })
 })

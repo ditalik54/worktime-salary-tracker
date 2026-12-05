@@ -198,8 +198,20 @@ await page.goto(BASE + '/settings')
 // black hours, period summary, Swedish holiday pay, period report
 await page.goto(BASE + '/salary')
 await page.getByLabel('Чорні години за період').first().fill('5')
+{
+  const sum = page.locator('div.shadow-card').filter({ has: page.getByRole('heading', { name: 'Підсумок періоду' }) })
+  const txt = await sum.innerText()
+  const ok = /Перегляд: як буде з 5 год/.test(txt) && /Офіційні години \(без чорних\)\s*14,5 год/.test(txt)
+  out(`${ok ? 'ok' : 'FAIL'} - typing black hours previews the amounts before saving (19,5 h worked - 5 = 14,5 official)`)
+}
 await page.getByRole('button', { name: 'Зберегти години' }).first().click()
 await page.getByText('Чорні години збережено').waitFor()
+{
+  const sum = page.locator('div.shadow-card').filter({ has: page.getByRole('heading', { name: 'Підсумок періоду' }) })
+  await page.waitForTimeout(500)
+  const txt = await sum.innerText()
+  out(`${!/Перегляд:/.test(txt) && /Офіційні години \(без чорних\)\s*14,5 год/.test(txt) ? 'ok' : 'FAIL'} - saved: black hours taken out of the official hours`)
+}
 await page.getByText('Відпускні 13% на чорні години').first().waitFor()
 await page.getByText('Фактично отримано за період').first().waitFor()
 out('ok - black hours saved; Sweden adds 13 % holiday pay and the actual total')
@@ -245,6 +257,43 @@ const ov = await page.evaluate(() => document.documentElement.scrollWidth - wind
 out(`${ov > 0 ? 'FAIL' : 'ok'} - country search fits a 390 px screen`)
 await page.keyboard.press('Escape')
 await page.setViewportSize({ width: 1440, height: 900 })
+
+// period rule changed: every period follows it, payments stay
+async function payRows() {
+  await page.goto(BASE + '/payments')
+  await page.waitForLoadState('networkidle')
+  await page.waitForTimeout(400)
+  const heads = page.locator('button').filter({ hasText: /^.*Виплата \d/ })
+  const n = await heads.count()
+  for (let i = 0; i < n; i++) await heads.nth(i).click()
+  await page.waitForTimeout(200)
+  return page.getByRole('button', { name: 'Редагувати виплату' }).count()
+}
+async function setStartDay(day) {
+  await page.goto(BASE + '/settings')
+  await page.getByLabel('Початок періоду (день місяця)').selectOption(String(day))
+  await page.locator('form').filter({ has: page.getByLabel('Початок періоду (день місяця)') }).getByRole('button', { name: 'Зберегти', exact: true }).click()
+  await page.getByText('Налаштування збережено').waitFor()
+  await page.waitForTimeout(800)
+  await page.goto(BASE + '/')
+  await page.waitForLoadState('networkidle')
+  return page.getByText('Поточний період:').first().innerText()
+}
+{
+  const before = await payRows()
+  const t = new Date()
+  const ym = (y, m) => `${String(m).padStart(2, '0')}.${y}`
+  const first = await setStartDay(1)
+  const expFirst = `01.${ym(t.getFullYear(), t.getMonth() + 1)}`
+  out(`${first.includes(expFirst) ? 'ok' : 'FAIL'} - start day 1: current period starts ${expFirst} (${first.split('·')[0].trim()})`)
+  const mid = await payRows()
+  const back = await setStartDay(10)
+  const p0 = t.getDate() >= 10 ? [t.getFullYear(), t.getMonth() + 1] : t.getMonth() === 0 ? [t.getFullYear() - 1, 12] : [t.getFullYear(), t.getMonth()]
+  const expBack = `10.${ym(p0[0], p0[1])}`
+  out(`${back.includes(expBack) ? 'ok' : 'FAIL'} - start day back to 10: current period starts ${expBack}`)
+  const after = await payRows()
+  out(`${before === mid && mid === after && before > 0 ? 'ok' : 'FAIL'} - payments survive both rebuilds (${before}/${mid}/${after})`)
+}
 
 // responsive sweep
 const pages = ['/', '/time', '/objects', '/salary', '/statistics', '/payments', '/settings']

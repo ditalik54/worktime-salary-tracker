@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import type { SyncPlan } from '../lib/payPeriodSync'
+import type { RealignPeriod, SyncPlan } from '../lib/payPeriodSync'
 import type { HistoryInsert, TaxPatch } from '../lib/taxSync'
 import type {
   PayPeriod,
@@ -161,7 +161,7 @@ export async function deletePeriod(id: string): Promise<void> {
 }
 
 /**
- * Remove periods that are empty or no longer match the period rule, so they are rebuilt.
+ * Remove periods that are empty, so they are rebuilt only when needed.
  * The filters repeat the safety checks in the query: never a period with payments,
  * black hours or an edited report.
  */
@@ -170,11 +170,10 @@ export async function deleteRebuildablePeriods(ids: string[]): Promise<void> {
   if (res.error) throw toAppError(res.error, 'Не вдалося прибрати порожні періоди')
 }
 
-/** Remove open, unpaid periods so they are regenerated with a new period rule. */
-export async function deleteOpenUnpaidPeriods(): Promise<void> {
-  // periods with black hours or an edited report keep the user's input
-  const res = await supabase.from('pay_periods').delete().eq('is_finalized', false).eq('paid_amount', 0).eq('black_hours', 0).is('report_text', null)
-  if (res.error) throw toAppError(res.error, 'Не вдалося оновити періоди')
+/** Rebuild all periods to a new layout in one transaction; payments move with them. */
+export async function realignPeriods(expectedIds: string[], layout: RealignPeriod[]): Promise<void> {
+  const res = await supabase.rpc('realign_pay_periods', { p_expected: expectedIds, p_periods: layout })
+  if (res.error) throw toAppError(res.error, 'Не вдалося перебудувати періоди')
 }
 
 // ---------- payments ----------
