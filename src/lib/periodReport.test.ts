@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { generatePeriodReport, periodReport, shortDate } from './periodReport'
-import { holidayBalanceUntil, holidayBalances } from './holiday'
+import { holidayBalanceUntil, holidayBalances, holidayHistory } from './holiday'
 import { payoutCents, remainingCents } from './selectors'
 import type { PayPeriod } from '../types/db'
 
@@ -49,6 +49,17 @@ describe('holiday pay balance and payout', () => {
     expect(holidayBalances(list)).toEqual([{ country: 'SE', currency: 'SEK', totalCents: 39050, periods: 2 }])
     expect(holidayBalanceUntil(list, list[0])).toBe(26000)
     expect(holidayBalanceUntil(list, list[1])).toBe(39050)
+  })
+
+  it('fund history: one contribution per period (13 % of official gross), running balance, never in the payout', () => {
+    const jan = P({ id: 'j', period_start: '2026-01-10', period_end: '2026-02-09', gross_salary: 5000, holiday_pay: 650, net_salary: 4000, actual_total: 4000 })
+    const feb = P({ id: 'f', period_start: '2026-02-10', period_end: '2026-03-09', gross_salary: 5000, holiday_pay: 650, net_salary: 4000, actual_total: 4000 })
+    const h = holidayHistory([feb, jan], 'SE', 'SEK')
+    expect(h.map((x) => [x.periodId, x.contributionCents, x.balanceCents])).toEqual([['j', 65000, 65000], ['f', 65000, 130000]])
+    expect(payoutCents(jan)).toBe(400000) // the 650 is not part of the take-home pay
+    // an edited period changes its own contribution, nothing is added twice
+    const edited = holidayHistory([feb, { ...jan, gross_salary: 6000, holiday_pay: 780 }], 'SE', 'SEK')
+    expect(edited.map((x) => x.balanceCents)).toEqual([78000, 143000])
   })
 
   it('payout = net + black total; remaining uses it', () => {

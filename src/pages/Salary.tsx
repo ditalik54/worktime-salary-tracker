@@ -5,7 +5,7 @@ import { TaxBreakdown, TaxStatusBadge } from '../components/tax/TaxBreakdown'
 import { TaxCalculator } from '../components/tax/TaxCalculator'
 import { PeriodSummary } from '../components/period/PeriodSummary'
 import { PeriodReportCard } from '../components/period/PeriodReportCard'
-import { holidayBalances } from '../lib/holiday'
+import { holidayBalances, holidayHistory } from '../lib/holiday'
 import { periodView, viewManual } from '../lib/tax/view'
 import { contractLabel } from '../lib/tax/contracts'
 import { getCountry } from '../lib/geo'
@@ -264,19 +264,54 @@ function SalaryContent() {
 function HolidayCard() {
   const { periods } = useData()
   const balances = holidayBalances(periods)
+  const [showAll, setShowAll] = useState(false)
   return (
     <Card>
-      <CardHeader title="Відпускні 13%" subtitle="Тільки для роботи у Швеції. Накопичуються окремо для кожної країни" />
-      <div className="grid gap-3 p-5 text-sm">
+      <CardHeader
+        title="Фонд відпускних 13%"
+        subtitle="Тільки Швеція. 13% від офіційної зарплати кожного періоду накопичуються тут і не входять у зарплату на руки"
+      />
+      <div className="grid gap-4 p-5 text-sm">
         {balances.length ? (
-          balances.map((b) => (
-            <div key={b.country + b.currency} className="tabular flex items-baseline justify-between gap-3">
-              <span className="text-muted">
-                {getCountry(b.country)?.nameUk ?? b.country} · {b.periods} період(и)
-              </span>
-              <span className="text-lg font-semibold">{formatCents(b.totalCents, b.currency)}</span>
-            </div>
-          ))
+          balances.map((b) => {
+            const hist = holidayHistory(periods, b.country, b.currency).reverse()
+            const rows = showAll ? hist : hist.slice(0, 6)
+            return (
+              <div key={b.country + b.currency} className="grid gap-2">
+                <div className="tabular flex items-baseline justify-between gap-3">
+                  <span className="text-muted">
+                    {getCountry(b.country)?.nameUk ?? b.country} · накопичено за {b.periods} період(и)
+                  </span>
+                  <span className="text-lg font-semibold">{formatCents(b.totalCents, b.currency)}</span>
+                </div>
+                <table className="tabular w-full text-xs">
+                  <thead className="text-faint">
+                    <tr>
+                      <th className="py-1 text-left font-normal">Період</th>
+                      <th className="py-1 text-right font-normal">Офіц. брутто</th>
+                      <th className="py-1 text-right font-normal">Внесок</th>
+                      <th className="py-1 text-right font-normal">Баланс</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((h) => (
+                      <tr key={h.periodId} className="border-t border-line">
+                        <td className="py-1.5">{formatPeriod(h.start, h.end)}</td>
+                        <td className="py-1.5 text-right">{formatCents(h.grossCents, b.currency)}</td>
+                        <td className="py-1.5 text-right text-accent">+{formatCents(h.contributionCents, b.currency)}</td>
+                        <td className="py-1.5 text-right">{formatCents(h.balanceCents, b.currency)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {hist.length > 6 && (
+                  <Button variant="ghost" size="sm" onClick={() => setShowAll(!showAll)} className="justify-self-start">
+                    {showAll ? 'Згорнути' : `Уся історія (${hist.length})`}
+                  </Button>
+                )}
+              </div>
+            )
+          })
         ) : (
           <p className="text-faint">Ще немає. Відпускні рахуються автоматично, коли країна роботи — Швеція.</p>
         )}

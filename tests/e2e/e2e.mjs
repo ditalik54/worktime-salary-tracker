@@ -272,7 +272,7 @@ out('ok - black hours saved; Sweden: 30 % tax, then 13 % holiday pay on the rest
   out(`${kept.includes('додатковий рядок') ? 'ok' : 'FAIL'} - edited report is saved and kept after reload`)
   await page.getByRole('button', { name: 'Повернути автоматичний' }).click()
   await page.getByText('Повернуто автоматичний звіт').waitFor()
-  await page.getByText('Відпускні 13%', { exact: true }).first().waitFor()
+  await page.getByText('Фонд відпускних 13%', { exact: true }).first().waitFor()
   out('ok - accumulated holiday pay card shown for Sweden')
 }
 
@@ -345,6 +345,13 @@ async function setStartDay(day) {
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Чорні години: 6 год' }).waitFor()
   out(`${preview ? 'ok' : 'FAIL'} - black hours can be entered from the dashboard pop-up, with the live preview`)
+  const three = (await page.getByText('Зарплата на руки', { exact: true }).count()) && (await page.getByText('Чорні години до виплати').count()) && (await page.getByText('Фонд відпускних', { exact: true }).count())
+  out(`${three ? 'ok' : 'FAIL'} - Sweden: take-home salary, black hours payment and holiday fund shown separately on the dashboard`)
+  await page.goto(BASE + '/salary')
+  await page.getByText('Фонд відпускних 13%', { exact: true }).first().waitFor()
+  await page.waitForTimeout(300)
+  const hist = await page.locator('td', { hasText: /^\+/ }).count()
+  out(`${hist >= 1 ? 'ok' : 'FAIL'} - holiday fund history lists the contributions (${hist})`)
 }
 
 // hours from a screenshot / pasted notes

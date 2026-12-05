@@ -53,6 +53,18 @@ select tests.ok((select black_pay = 13500 and black_tax_rate = 30 and black_tax 
                  from public.pay_periods where period_start = '2027-07-10'),
                 'Sweden: 225 x 60 = 13 500, -30 % = 9 450, +13 % of 9 450 = 1 228.50, total 10 678.50');
 delete from public.pay_periods where period_start = '2027-07-10';
+
+-- official holiday pay fund: monthly salary 5000 -> +650 to the fund, never to the take-home pay
+insert into public.pay_periods (period_start, period_end, payment_date, hourly_rate_snapshot, tax_percentage_snapshot, currency,
+                                work_country, tax_residence, contract_type, pay_basis, monthly_salary_snapshot)
+values ('2027-08-10', '2027-09-09', '2027-09-25', 0, 0, 'SEK', 'SE', 'SE', 'manual', 'monthly', 5000);
+select tests.ok((select gross_salary = 5000 and holiday_pay = 650 and net_salary = 5000 and actual_total = 5000
+                 from public.pay_periods where period_start = '2027-08-10'),
+                'Sweden fund: 5000 salary -> +650 holiday pay, take-home stays 5000');
+update public.pay_periods set monthly_salary_snapshot = 6000 where period_start = '2027-08-10';
+select tests.ok((select count(*) = 1 and sum(holiday_pay) = 780 from public.pay_periods where period_start = '2027-08-10'),
+                'editing the salary recalculates the same contribution (780), no duplicate');
+delete from public.pay_periods where period_start = '2027-08-10';
 select tests.ok((select count(*) from public.pay_periods where id = tests.id('pSE')) = 1, 'one row per period: holiday pay cannot be counted twice');
 select tests.fails($$update public.pay_periods set black_hours = -1 where id = tests.id('pSE')$$, 'negative black hours rejected');
 select tests.fails($$update public.pay_periods set black_hours = 745 where id = tests.id('pSE')$$, 'more black hours than a month has rejected');

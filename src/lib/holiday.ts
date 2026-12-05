@@ -37,3 +37,31 @@ export function holidayBalanceUntil(periods: PayPeriod[], p: PayPeriod): number 
     .filter((x) => x.work_country === p.work_country && x.currency === p.currency && x.period_start <= p.period_start)
     .reduce((s, x) => s + toScaled(x.holiday_pay ?? 0), 0)
 }
+
+export interface HolidayContribution {
+  periodId: string
+  start: string
+  end: string
+  grossCents: number
+  contributionCents: number
+  /** fund balance after this contribution */
+  balanceCents: number
+}
+
+/**
+ * History of the official holiday pay fund (Sweden): one contribution per pay period,
+ * 13 % of that period's official gross, oldest first with the running balance.
+ * Contributions come from the period rows themselves, so editing hours or salary
+ * changes the one row of that period: nothing is ever added twice.
+ */
+export function holidayHistory(periods: PayPeriod[], country: string, currency: string): HolidayContribution[] {
+  let balance = 0
+  return periods
+    .filter((p) => p.work_country === country && p.currency === currency && toScaled(p.holiday_pay ?? 0) !== 0)
+    .sort((a, b) => (a.period_start < b.period_start ? -1 : 1))
+    .map((p) => {
+      const c = toScaled(p.holiday_pay ?? 0)
+      balance += c
+      return { periodId: p.id, start: p.period_start, end: p.period_end, grossCents: toScaled(p.gross_salary), contributionCents: c, balanceCents: balance }
+    })
+}

@@ -18,6 +18,7 @@ import { EmptyState } from '../components/ui/Feedback'
 import { StatusBadge } from '../components/StatusBadge'
 import { DistributionBars, EarningsChart, HoursChart } from '../components/charts/Charts'
 import { currentPeriod, nextPayment, payoutCents, remainingCents } from '../lib/selectors'
+import { holidayBalances } from '../lib/holiday'
 import { fillMonths, monthlyStats, objectStats, totalsFor } from '../lib/stats'
 import { formatCents, formatDate, formatHours, formatHoursH, formatMoney, formatMonthShort, formatPeriod, pluralUk, weekdayShort } from '../lib/format'
 import { diffDays, monthKey, shiftMonth } from '../lib/dates'
@@ -55,6 +56,10 @@ function DashboardContent() {
     if (!list.some((p) => p.start === now.start)) list.push({ start: now.start, end: now.end })
     return list.sort((a, b) => (a.start < b.start ? 1 : -1))
   }, [periods, now])
+  const seFund = useMemo(
+    () => holidayBalances(periods).find((b) => b.country === 'SE' && b.currency === (cur.stored?.currency ?? currency))?.totalCents ?? 0,
+    [periods, cur, currency],
+  )
   const inPeriod = isNow ? 'у поточному періоді' : 'у вибраному періоді'
   const periodEntries = useMemo(() => entries.filter((e) => e.work_date >= cur.start && e.work_date <= cur.end), [entries, cur])
   const live = useMemo(() => totalsFor(periodEntries, rateSource), [periodEntries, rateSource])
@@ -157,15 +162,41 @@ function DashboardContent() {
         <StatCard label="Брутто" value={formatCents(money.grossCents, currency)} hint="розрахунково" icon={<Coins />} tone="accent" />
         <StatCard label="Податки і внески" value={formatCents(money.taxCents, currency)} hint={taxHint} icon={<Landmark />} tone="warning" />
         <StatCard
-          label="Нетто"
+          label={cur.stored && toScaled(cur.stored.black_total ?? 0) > 0 ? "Разом за період" : "Нетто"}
           value={formatCents(cur.stored ? payoutCents(cur.stored) : money.netCents, currency)}
-          hint={cur.stored && toScaled(cur.stored.black_total ?? 0) > 0 ? `на руки, з чорними ${formatMoney(cur.stored.black_total ?? 0, currency)}` : 'на руки'}
+          hint={cur.stored && toScaled(cur.stored.black_total ?? 0) > 0 ? "зарплата на руки + чорні, без фонду відпускних" : "на руки"}
           icon={<Wallet />}
           tone="success"
         />
         <StatCard label="Робочі дні" value={workDays} hint={inPeriod} icon={<CalendarDays />} tone="info" />
         <StatCard label="Об'єкти" value={activeObjects} hint={`активних · всього ${objects.length}`} icon={<Building2 />} />
       </section>
+
+      {cur.stored?.work_country === 'SE' && (
+        <section aria-label="Швеція: зарплата, чорні години, фонд відпускних" className="mt-3 grid gap-3 sm:grid-cols-3">
+          <StatCard
+            label="Зарплата на руки"
+            value={formatMoney(cur.stored.net_salary, cur.stored.currency)}
+            hint="офіційна, після утримань, без відпускних"
+            icon={<Wallet />}
+            tone="success"
+          />
+          <StatCard
+            label="Чорні години до виплати"
+            value={formatMoney(cur.stored.black_total ?? 0, cur.stored.currency)}
+            hint={`з відпускними 13% одразу: ${formatMoney(cur.stored.black_holiday_pay ?? 0, cur.stored.currency)}`}
+            icon={<Clock />}
+            tone="warning"
+          />
+          <StatCard
+            label="Фонд відпускних"
+            value={formatCents(seFund, cur.stored.currency)}
+            hint={`накопичено за весь час · цей період +${formatMoney(cur.stored.holiday_pay ?? 0, cur.stored.currency)}`}
+            icon={<Landmark />}
+            tone="accent"
+          />
+        </section>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="">
