@@ -8,7 +8,7 @@ import { Segmented } from '../ui/Segmented'
 import { TaxStatusBadge } from './TaxBreakdown'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
-import { COUNTRIES_SORTED, CURRENCIES_SORTED, currencySymbol, defaultCurrencyFor, flagEmoji, getCountry, getCurrency } from '../../lib/geo'
+import { selectableCountries, CURRENCIES_SORTED, currencySymbol, defaultCurrencyFor, flagEmoji, getCountry, getCurrency } from '../../lib/geo'
 import { contractsFor } from '../../lib/tax/contracts'
 import { availableYears, rulesFor, supportFor } from '../../lib/tax/engine'
 import { cleanParams, paramsFor } from '../../lib/tax/paramsCatalog'
@@ -16,13 +16,13 @@ import { currentPeriod } from '../../lib/selectors'
 import { parsePercent } from '../../lib/validation'
 import type { UserSettings } from '../../types/db'
 
-const countryOptions: ComboOption[] = COUNTRIES_SORTED.map((c) => ({
+const toCountryOption = (c: ReturnType<typeof selectableCountries>[number]): ComboOption => ({
   value: c.code,
   label: c.nameUk,
   keywords: `${c.nameEn} ${c.currency}`,
   leading: <span aria-hidden>{flagEmoji(c.code)}</span>,
   trailing: c.code,
-}))
+})
 
 const currencyOptions: ComboOption[] = CURRENCIES_SORTED.map((c) => ({
   value: c.code,
@@ -42,6 +42,7 @@ function TaxSettingsForm({ settings }: { settings: UserSettings }) {
   const { saveSettings, today, rule, periods } = useData()
   const toast = useToast()
   const [country, setCountry] = useState(settings.work_country)
+  const countryOptions = selectableCountries(settings.work_country, settings.tax_residence).map(toCountryOption)
   const [residence, setResidence] = useState(settings.tax_residence)
   const [currency, setCurrency] = useState(settings.currency)
   const [currencyManual, setCurrencyManual] = useState(settings.currency_manual)

@@ -43,7 +43,16 @@ export function currencySymbol(code: string): string {
   }
 }
 
+/** Countries whose taxes the app calculates; only these are offered in the selectors. */
+export const SUPPORTED_COUNTRY_CODES = ['SE', 'PL', 'UA', 'GB'] as const
+
 /** Countries sorted by Ukrainian name, for selectors. */
 export const COUNTRIES_SORTED = [...COUNTRIES].sort((a, b) => a.nameUk.localeCompare(b.nameUk, 'uk'))
 /** Current currencies first (sorted by code), historical last. */
 export const CURRENCIES_SORTED = [...CURRENCIES].sort((a, b) => Number(!!a.historical) - Number(!!b.historical) || a.code.localeCompare(b.code))
+
+/** Supported countries for selectors, plus `keep` (a value already saved) so it still shows. */
+export function selectableCountries(...keep: (string | null | undefined)[]): CountryDef[] {
+  const allowed = new Set<string>([...SUPPORTED_COUNTRY_CODES, ...keep.filter((k): k is string => !!k)])
+  return COUNTRIES_SORTED.filter((c) => allowed.has(c.code))
+}

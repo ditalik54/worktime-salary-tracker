@@ -34,6 +34,8 @@ export function objectStatsCsv(entries: WorkEntry[], objects: WorkObject[], src:
 }
 
 export function salaryHistoryCsv(periods: PayPeriod[]): string {
+  // the holiday fund column only matters for Swedish periods
+  const holiday = periods.some((p) => p.work_country === 'SE')
   const rows = [...periods]
     .sort((a, b) => (a.period_start < b.period_start ? -1 : 1))
     .map((p) => [
@@ -49,14 +51,14 @@ export function salaryHistoryCsv(periods: PayPeriod[]): string {
       dec(p.paid_amount),
       dec(p.black_hours ?? 0),
       dec(p.actual_total ?? p.net_salary),
-      dec(p.holiday_pay ?? 0),
+      ...(holiday ? [dec(p.holiday_pay ?? 0)] : []),
       decS(remainingCents(p)),
       PAYMENT_STATUS_LABEL[p.status],
       p.is_finalized ? 'Так' : 'Ні',
       p.currency,
     ])
   return toCsv(
-    ['Початок', 'Кінець', 'Дата виплати', 'Години', 'Ставка', 'Податок %', 'Брутто', 'Податок', 'Нетто', 'Виплачено', 'Чорні години', 'До виплати', 'Відпускні 13% (накопичено)', 'Залишок', 'Статус', 'Закритий', 'Валюта'],
+    ['Початок', 'Кінець', 'Дата виплати', 'Години', 'Ставка', 'Податок %', 'Брутто', 'Податок', 'Нетто', 'Виплачено', 'Чорні години', 'До виплати', ...(holiday ? ['Відпускні 13% (накопичено)'] : []), 'Залишок', 'Статус', 'Закритий', 'Валюта'],
     rows,
   )
 }

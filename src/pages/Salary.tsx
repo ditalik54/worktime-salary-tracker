@@ -48,6 +48,8 @@ function SalaryContent() {
   const cur = useMemo(() => currentPeriod(today, rule, periods), [today, rule, periods])
 
   if (!settings) return null
+  // Sweden only: the holiday fund shows for a Swedish job, or while older Swedish periods still hold fund money
+  const showHoliday = settings.work_country === 'SE' || periods.some((x) => x.work_country === 'SE' && toScaled(x.holiday_pay ?? 0) > 0)
   const p = cur.stored
   const view = p ? periodView(p) : viewManual(0, 0, 'manual')
   const sortedPeriods = [...periods].sort((a, b) => (a.period_start < b.period_start ? 1 : -1))
@@ -124,12 +126,18 @@ function SalaryContent() {
         </Card>
       )}
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <div className="xl:col-span-2">
+      {showHoliday ? (
+        <div className="mt-6 grid gap-6 xl:grid-cols-3">
+          <div className="xl:col-span-2">
+            <PeriodReportCard defaultPeriodId={p?.id} />
+          </div>
+          <HolidayCard />
+        </div>
+      ) : (
+        <div className="mt-6">
           <PeriodReportCard defaultPeriodId={p?.id} />
         </div>
-        <HolidayCard />
-      </div>
+      )}
 
       <Card className="mt-6 overflow-hidden">
         <CardHeader
