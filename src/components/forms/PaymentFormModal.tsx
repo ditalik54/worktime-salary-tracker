@@ -8,6 +8,7 @@ import { parseMoney } from '../../lib/validation'
 import { isValidISODate } from '../../lib/dates'
 import { formatCents, formatPeriod } from '../../lib/format'
 import { toScaled } from '../../lib/money'
+import { payoutCents } from '../../lib/selectors'
 import { PAYMENT_TYPE_LABEL } from '../../lib/payments'
 import type { PayPeriod, PaymentType, SalaryPayment } from '../../types/db'
 
@@ -38,7 +39,7 @@ function PaymentForm({ open, onClose, period, payment, preset }: Props) {
 
 
   const selected = periods.find((p) => p.id === periodId) ?? period
-  const remaining = selected ? Math.max(0, toScaled(selected.net_salary) - toScaled(selected.paid_amount) + (payment ? toScaled(payment.amount) : 0)) : 0
+  const remaining = selected ? Math.max(0, payoutCents(selected) - toScaled(selected.paid_amount) + (payment ? toScaled(payment.amount) : 0)) : 0
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()

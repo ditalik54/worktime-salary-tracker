@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom'
 import { Download, Lock, LockOpen, Pencil, Settings2 } from 'lucide-react'
 import { TaxBreakdown, TaxStatusBadge } from '../components/tax/TaxBreakdown'
 import { TaxCalculator } from '../components/tax/TaxCalculator'
+import { PeriodSummary } from '../components/period/PeriodSummary'
+import { PeriodReportCard } from '../components/period/PeriodReportCard'
+import { holidayBalances } from '../lib/holiday'
 import { periodView, viewManual } from '../lib/tax/view'
 import { contractLabel } from '../lib/tax/contracts'
 import { getCountry } from '../lib/geo'
@@ -17,7 +20,7 @@ import { Modal } from '../components/ui/Modal'
 import { Badge } from '../components/ui/Badge'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/Feedback'
-import { currentPeriod } from '../lib/selectors'
+import { currentPeriod, payoutCents } from '../lib/selectors'
 import { calculateSalary, toScaled } from '../lib/money'
 import { formatCents, formatDate, formatHours, formatMoney, formatPeriod } from '../lib/format'
 import { parseMoney, parsePercent } from '../lib/validation'
@@ -99,6 +102,22 @@ function SalaryContent() {
         <TaxCalculator />
       </div>
 
+      {p && (
+        <Card className="mt-6">
+          <CardHeader title="Підсумок періоду" subtitle={`${formatPeriod(p.period_start, p.period_end)} · офіційна зарплата, чорні години${toScaled(p.holiday_rate ?? 0) > 0 ? ', відпускні' : ''} і фактична сума`} />
+          <div className="p-5">
+            <PeriodSummary period={p} />
+          </div>
+        </Card>
+      )}
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+        <div className="xl:col-span-2">
+          <PeriodReportCard defaultPeriodId={p?.id} />
+        </div>
+        <HolidayCard />
+      </div>
+
       <Card className="mt-6 overflow-hidden">
         <CardHeader
           title="Історія розрахунків"
@@ -106,7 +125,7 @@ function SalaryContent() {
         />
         {periods.length ? (
           <div className="mt-4 overflow-x-auto">
-            <table className="tabular w-full min-w-[760px] text-sm">
+            <table className="tabular w-full min-w-[960px] text-sm">
               <thead>
                 <tr className="border-y border-line bg-surface-2/40 text-left text-xs text-muted">
                   <th className="px-5 py-2.5 font-medium">Період</th>
@@ -115,6 +134,8 @@ function SalaryContent() {
                   <th className="px-3 py-2.5 text-right font-medium">Брутто</th>
                   <th className="px-3 py-2.5 text-right font-medium">Утримання</th>
                   <th className="px-3 py-2.5 text-right font-medium">Нетто</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Чорні год.</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Отримано</th>
                   <th className="px-3 py-2.5 font-medium">Стан</th>
                   <th className="px-5 py-2.5" />
                 </tr>
@@ -132,7 +153,9 @@ function SalaryContent() {
                         {formatMoney(x.tax_amount, x.currency)}
                       </button>
                     </td>
-                    <td className="px-3 py-3 text-right font-semibold">{formatMoney(x.net_salary, x.currency)}</td>
+                    <td className="px-3 py-3 text-right">{formatMoney(x.net_salary, x.currency)}</td>
+                    <td className="px-3 py-3 text-right">{formatHours(x.black_hours ?? 0, false)}</td>
+                    <td className="px-3 py-3 text-right font-semibold">{formatCents(payoutCents(x), x.currency)}</td>
                     <td className="px-3 py-3">
                       <div className="flex flex-wrap gap-1">
                         <PeriodBadge p={x} />
@@ -160,9 +183,10 @@ function SalaryContent() {
                   </tr>
                   {openId === x.id && (
                     <tr>
-                      <td colSpan={8} className="bg-surface-2/40 px-5 py-4">
-                        <div className="max-w-xl">
+                      <td colSpan={10} className="bg-surface-2/40 px-5 py-4">
+                        <div className="grid gap-6 lg:grid-cols-2">
                           <TaxBreakdown view={periodView(x)} currency={x.currency} defaultOpen />
+                          <PeriodSummary period={x} compact />
                         </div>
                       </td>
                     </tr>
@@ -191,6 +215,30 @@ function SalaryContent() {
         }}
       />
     </div>
+  )
+}
+
+function HolidayCard() {
+  const { periods } = useData()
+  const balances = holidayBalances(periods)
+  return (
+    <Card>
+      <CardHeader title="Відпускні 13%" subtitle="Тільки для роботи у Швеції. Накопичуються окремо для кожної країни" />
+      <div className="grid gap-3 p-5 text-sm">
+        {balances.length ? (
+          balances.map((b) => (
+            <div key={b.country + b.currency} className="tabular flex items-baseline justify-between gap-3">
+              <span className="text-muted">
+                {getCountry(b.country)?.nameUk ?? b.country} · {b.periods} період(и)
+              </span>
+              <span className="text-lg font-semibold">{formatCents(b.totalCents, b.currency)}</span>
+            </div>
+          ))
+        ) : (
+          <p className="text-faint">Ще немає. Відпускні рахуються автоматично, коли країна роботи — Швеція.</p>
+        )}
+      </div>
+    </Card>
   )
 }
 

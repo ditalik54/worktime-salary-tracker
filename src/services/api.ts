@@ -138,9 +138,22 @@ export async function updatePeriodSnapshot(p: PayPeriod, rate: number, tax: numb
   if (res.error) throw toAppError(res.error, 'Не вдалося оновити ставку періоду')
 }
 
+/** Black hours for a whole period; the database recalculates pay, holiday pay and payout. */
+export async function updatePeriodBlackHours(id: string, hours: number): Promise<void> {
+  const res = await supabase.from('pay_periods').update({ black_hours: hours }).eq('id', id)
+  if (res.error) throw toAppError(res.error, 'Не вдалося зберегти чорні години')
+}
+
+/** Save an edited period report, or null to go back to the generated one. */
+export async function updatePeriodReport(id: string, text: string | null): Promise<void> {
+  const res = await supabase.from('pay_periods').update({ report_text: text }).eq('id', id)
+  if (res.error) throw toAppError(res.error, 'Не вдалося зберегти звіт')
+}
+
 /** Remove open, unpaid periods so they are regenerated with a new period rule. */
 export async function deleteOpenUnpaidPeriods(): Promise<void> {
-  const res = await supabase.from('pay_periods').delete().eq('is_finalized', false).eq('paid_amount', 0)
+  // periods with black hours or an edited report keep the user's input
+  const res = await supabase.from('pay_periods').delete().eq('is_finalized', false).eq('paid_amount', 0).eq('black_hours', 0).is('report_text', null)
   if (res.error) throw toAppError(res.error, 'Не вдалося оновити періоди')
 }
 

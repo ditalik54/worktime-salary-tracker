@@ -33,6 +33,17 @@ used only for the theme preference.
 * Closed periods keep their calculation, rule version and currency; every saved calculation is appended to `tax_calculations` (no updates or deletes).
 * Per-object hourly rates override the default rate.
 
+### Black hours, period report, holiday pay (Sweden)
+
+* **Чорні години**: entered once per pay period (Зарплата → Підсумок періоду), editable any time, also on a closed period.
+  Paid at the period's hourly rate with no tax, counted in the app's hours and payout, never in the official report.
+* **Звіт за період**: generated from the entries, one line per location (`Tim <object> — <hours>`), no combined total,
+  no black hours. It can be edited, copied and reset; every period keeps its own report.
+* **Відпускні 13%** apply only when the period's work country is Sweden: 13 % of the official gross accumulates as a separate
+  balance per country (one value per period, so it can never be counted twice), and black hours are paid × 1.13 straight away.
+* The payout of a period = official net + black hours incl. their holiday pay. The accumulated holiday pay is shown apart.
+* The database computes all of it in the pay-period trigger (`20261205000001_black_hours_holiday_pay.sql`), so every edit recalculates.
+
 ### Salary rules
 
 * `gross = round(total_hours × hourly_rate, 2)`, `tax = round(gross × tax% / 100, 2)`, `net = gross − tax`.

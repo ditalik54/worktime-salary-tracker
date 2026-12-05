@@ -22,13 +22,18 @@ export function currentPeriod(today: ISODate, rule: PeriodRule, periods: PayPeri
 /** The pay period whose payment is due next (or overdue), ignoring fully paid / zero ones. */
 export function nextPayment(today: ISODate, periods: PayPeriod[]): { period: PayPeriod; overdue: boolean } | null {
   const open = periods
-    .filter((p) => p.status !== 'paid' && toScaled(p.net_salary) > 0 && p.payment_date)
+    .filter((p) => p.status !== 'paid' && payoutCents(p) > 0 && p.payment_date)
     .sort((a, b) => (a.payment_date! < b.payment_date! ? -1 : 1))
   if (!open.length) return null
   const p = open[0]
   return { period: p, overdue: p.payment_date! < today }
 }
 
-export function remainingCents(p: Pick<PayPeriod, 'net_salary' | 'paid_amount'>): number {
-  return Math.max(0, toScaled(p.net_salary) - toScaled(p.paid_amount))
+/** What is actually paid for the period: official net + black hours incl. their holiday pay. */
+export function payoutCents(p: Pick<PayPeriod, 'net_salary' | 'actual_total'>): number {
+  return p.actual_total === undefined || p.actual_total === null ? toScaled(p.net_salary) : toScaled(p.actual_total)
+}
+
+export function remainingCents(p: Pick<PayPeriod, 'net_salary' | 'paid_amount' | 'actual_total'>): number {
+  return Math.max(0, payoutCents(p) - toScaled(p.paid_amount))
 }

@@ -14,7 +14,7 @@ import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/Feedback'
 import { StatusBadge } from '../components/StatusBadge'
 import { DistributionBars, EarningsChart, HoursChart } from '../components/charts/Charts'
-import { currentPeriod, nextPayment, remainingCents } from '../lib/selectors'
+import { currentPeriod, nextPayment, payoutCents, remainingCents } from '../lib/selectors'
 import { fillMonths, monthlyStats, objectStats, totalsFor } from '../lib/stats'
 import { formatCents, formatDate, formatHoursH, formatMoney, formatMonthShort, formatPeriod, pluralUk, weekdayShort } from '../lib/format'
 import { diffDays, monthKey, shiftMonth } from '../lib/dates'
@@ -40,6 +40,7 @@ function DashboardContent() {
   const money = cur.stored
     ? { hoursH: toScaled(cur.stored.total_hours), grossCents: toScaled(cur.stored.gross_salary), taxCents: toScaled(cur.stored.tax_amount), netCents: toScaled(cur.stored.net_salary) }
     : live
+  const blackH = cur.stored ? toScaled(cur.stored.black_hours ?? 0) : 0
   const view = cur.stored ? periodView(cur.stored) : viewManual(live.grossCents, live.taxCents, 'manual')
   const taxHint =
     view.status === 'manual'
@@ -104,10 +105,22 @@ function DashboardContent() {
       )}
 
       <section aria-label="Показники поточного періоду" className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        <StatCard label="Години" value={formatHoursH(money.hoursH)} hint="у поточному періоді" icon={<Clock />} tone="info" />
+        <StatCard
+          label="Години"
+          value={formatHoursH(money.hoursH + blackH)}
+          hint={blackH ? `з них чорних ${formatHoursH(blackH)}` : 'у поточному періоді'}
+          icon={<Clock />}
+          tone="info"
+        />
         <StatCard label="Брутто" value={formatCents(money.grossCents, currency)} hint="розрахунково" icon={<Coins />} tone="accent" />
         <StatCard label="Податки і внески" value={formatCents(money.taxCents, currency)} hint={taxHint} icon={<Landmark />} tone="warning" />
-        <StatCard label="Нетто" value={formatCents(money.netCents, currency)} hint="на руки" icon={<Wallet />} tone="success" />
+        <StatCard
+          label="Нетто"
+          value={formatCents(cur.stored ? payoutCents(cur.stored) : money.netCents, currency)}
+          hint={cur.stored && toScaled(cur.stored.black_total ?? 0) > 0 ? `на руки, з чорними ${formatMoney(cur.stored.black_total ?? 0, currency)}` : 'на руки'}
+          icon={<Wallet />}
+          tone="success"
+        />
         <StatCard label="Робочі дні" value={workDays} hint="у поточному періоді" icon={<CalendarDays />} tone="info" />
         <StatCard label="Об'єкти" value={activeObjects} hint={`активних · всього ${objects.length}`} icon={<Building2 />} />
       </section>
@@ -140,13 +153,13 @@ function DashboardContent() {
                 {next.overdue && <span className="text-xs text-warning">Дата виплати минула</span>}
               </div>
               <dl className="tabular mt-4 grid gap-2.5 text-sm">
-                <Row label="Очікувана сума" value={formatMoney(next.period.net_salary, currency)} strong />
+                <Row label="Очікувана сума" value={formatCents(payoutCents(next.period), currency)} strong />
                 <Row label="Вже виплачено" value={formatMoney(next.period.paid_amount, currency)} />
                 <Row label="Залишок" value={formatCents(remainingCents(next.period), currency)} tone="accent" />
               </dl>
-              {toScaled(next.period.net_salary) > 0 && (
+              {payoutCents(next.period) > 0 && (
                 <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-                  <div className="h-full rounded-full bg-success" style={{ width: `${Math.min(100, (toScaled(next.period.paid_amount) / toScaled(next.period.net_salary)) * 100)}%` }} />
+                  <div className="h-full rounded-full bg-success" style={{ width: `${Math.min(100, (toScaled(next.period.paid_amount) / payoutCents(next.period)) * 100)}%` }} />
                 </div>
               )}
             </div>

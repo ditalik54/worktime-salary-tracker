@@ -28,6 +28,6 @@ describe('csv', () => {
       paid_amount: 1000, status: 'partially_paid', is_finalized: true, currency: 'PLN',
     } as PayPeriod
     const line = salaryHistoryCsv([p]).split('\r\n')[1]
-    expect(line).toBe('2027-01-10;2027-02-09;2027-02-25;200,00;30,00;12,00;6000,00;720,00;5280,00;1000,00;4280,00;Частково виплачено;Так;PLN')
+    expect(line).toBe('2027-01-10;2027-02-09;2027-02-25;200,00;30,00;12,00;6000,00;720,00;5280,00;1000,00;0,00;5280,00;0,00;4280,00;Частково виплачено;Так;PLN')
   })
 })

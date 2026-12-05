@@ -106,6 +106,19 @@ export interface PayPeriod {
   tax_calculated_at: string | null
   pay_basis: PayBasis
   monthly_salary_snapshot: Numeric
+  /** black hours for the whole period (entered once, untaxed, not in the official report) */
+  black_hours?: Numeric
+  black_pay?: Numeric
+  /** holiday pay rate in % (13 in Sweden, 0 elsewhere), set by the database from work_country */
+  holiday_rate?: Numeric
+  /** holiday pay on the official gross: accumulated separately, not paid out with the period */
+  holiday_pay?: Numeric
+  black_holiday_pay?: Numeric
+  black_total?: Numeric
+  /** net salary + black total: what is actually paid for the period */
+  actual_total?: Numeric
+  /** edited period report (null = generated from the entries) */
+  report_text?: string | null
 }
 
 export interface TaxCalculationRow {

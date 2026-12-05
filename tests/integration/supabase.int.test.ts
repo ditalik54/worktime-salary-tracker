@@ -242,3 +242,49 @@ run('Supabase integration — countries, currencies and tax engine', () => {
     expect(ins.error).not.toBeNull()
   })
 })
+
+run('Supabase integration — black hours, period report, Swedish holiday pay', () => {
+  let U: Awaited<ReturnType<typeof newUser>>
+  let V: Awaited<ReturnType<typeof newUser>>
+  let seId = ''
+
+  beforeAll(async () => {
+    U = await newUser('black-user')
+    V = await newUser('black-other')
+  })
+
+  it('Swedish period: holiday pay 13 % kept apart, black hours paid ×1.13 without tax', async () => {
+    const { data: o } = await U.sb.from('work_objects').insert({ name: '7380 Vargen' }).select().single()
+    await U.sb.from('work_entries').insert([{ work_object_id: o.id, work_date: '2027-03-12', hours: 10 }])
+    const { data: p, error } = await U.sb
+      .from('pay_periods')
+      .insert({ period_start: '2027-03-10', period_end: '2027-04-09', payment_date: '2027-04-25', hourly_rate_snapshot: 200, tax_percentage_snapshot: 20, currency: 'SEK', work_country: 'SE', tax_residence: 'SE', contract_type: 'manual' })
+      .select()
+      .single()
+    expect(error).toBeNull()
+    seId = p.id
+    expect(Number(p.holiday_pay)).toBe(260)
+    const up = await U.sb.from('pay_periods').update({ black_hours: 5 }).eq('id', seId).select().single()
+    expect(up.error).toBeNull()
+    expect(Number(up.data.total_hours)).toBe(10)
+    expect(Number(up.data.tax_amount)).toBe(400)
+    expect(Number(up.data.black_pay)).toBe(1000)
+    expect(Number(up.data.black_holiday_pay)).toBe(130)
+    expect(Number(up.data.actual_total)).toBe(1600 + 1130)
+  })
+
+  it('edited report text is saved and can be reset', async () => {
+    const t = await U.sb.from('pay_periods').update({ report_text: '10.03.27–09.04.27\nTim 7380 Vargen — 10' }).eq('id', seId).select('report_text').single()
+    expect(t.data?.report_text).toContain('Vargen')
+    const r = await U.sb.from('pay_periods').update({ report_text: null }).eq('id', seId).select('report_text').single()
+    expect(r.data?.report_text).toBeNull()
+  })
+
+  it('another user cannot read or change black hours', async () => {
+    const { data } = await V.sb.from('pay_periods').select('id').eq('id', seId)
+    expect(data).toHaveLength(0)
+    await V.sb.from('pay_periods').update({ black_hours: 99 }).eq('id', seId)
+    const { data: mine } = await U.sb.from('pay_periods').select('black_hours').eq('id', seId).single()
+    expect(Number(mine!.black_hours)).toBe(5)
+  })
+})

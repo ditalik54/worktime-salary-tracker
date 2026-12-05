@@ -2,6 +2,7 @@ import { toCsv } from './csv'
 import { scaledToString, toScaled } from './money'
 import { monthlyStats, objectStats, type RateSource } from './stats'
 import { PAYMENT_STATUS_LABEL, PAYMENT_TYPE_LABEL } from './payments'
+import { remainingCents } from './selectors'
 import type { Numeric, PayPeriod, SalaryPayment, WorkEntry, WorkObject } from '../types/db'
 import { monthKey } from './dates'
 
@@ -46,13 +47,16 @@ export function salaryHistoryCsv(periods: PayPeriod[]): string {
       dec(p.tax_amount),
       dec(p.net_salary),
       dec(p.paid_amount),
-      decS(Math.max(0, toScaled(p.net_salary) - toScaled(p.paid_amount))),
+      dec(p.black_hours ?? 0),
+      dec(p.actual_total ?? p.net_salary),
+      dec(p.holiday_pay ?? 0),
+      decS(remainingCents(p)),
       PAYMENT_STATUS_LABEL[p.status],
       p.is_finalized ? 'Так' : 'Ні',
       p.currency,
     ])
   return toCsv(
-    ['Початок', 'Кінець', 'Дата виплати', 'Години', 'Ставка', 'Податок %', 'Брутто', 'Податок', 'Нетто', 'Виплачено', 'Залишок', 'Статус', 'Закритий', 'Валюта'],
+    ['Початок', 'Кінець', 'Дата виплати', 'Години', 'Ставка', 'Податок %', 'Брутто', 'Податок', 'Нетто', 'Виплачено', 'Чорні години', 'До виплати', 'Відпускні 13% (накопичено)', 'Залишок', 'Статус', 'Закритий', 'Валюта'],
     rows,
   )
 }

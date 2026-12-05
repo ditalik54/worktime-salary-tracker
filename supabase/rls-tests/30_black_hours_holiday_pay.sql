@@ -1,0 +1,68 @@
+-- =====================================================================
+-- Database tests: black hours per period, Swedish holiday pay (13 %),
+-- actual payout, report text, and that other countries are untouched.
+-- Runs after 20_tax_and_reference.sql (reuses users A/B and helpers).
+-- =====================================================================
+\set ON_ERROR_STOP 1
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', true);
+
+insert into public.work_objects (name) values ('Vargen');
+insert into tests.ids select 'objV', id from public.work_objects where name = 'Vargen';
+insert into public.work_entries (work_object_id, work_date, hours) values (tests.id('objV'), '2027-03-12', 8), (tests.id('objV'), '2027-03-13', 2);
+
+-- Swedish period, manual 20 % deduction so the numbers are easy to check
+insert into public.pay_periods (period_start, period_end, payment_date, hourly_rate_snapshot, tax_percentage_snapshot, currency,
+                                work_country, tax_residence, contract_type, pay_basis)
+values ('2027-03-10', '2027-04-09', '2027-04-25', 200, 20, 'SEK', 'SE', 'SE', 'manual', 'hourly');
+insert into tests.ids select 'pSE', id from public.pay_periods where period_start = '2027-03-10';
+
+select tests.ok((select gross_salary = 2000 and net_salary = 1600 and holiday_rate = 13 and holiday_pay = 260
+                 from public.pay_periods where id = tests.id('pSE')),
+                'Sweden: holiday pay = 13 % of the official gross (2000 -> 260), kept apart from net');
+select tests.ok((select actual_total = 1600 and black_total = 0 from public.pay_periods where id = tests.id('pSE')),
+                'without black hours the payout is the net salary');
+
+update public.pay_periods set black_hours = 5 where id = tests.id('pSE');
+select tests.ok((select black_pay = 1000 and black_holiday_pay = 130 and black_total = 1130 and actual_total = 2730
+                 and total_hours = 10 and gross_salary = 2000 and tax_amount = 400
+                 from public.pay_periods where id = tests.id('pSE')),
+                'black hours: 5 x 200 = 1000, +13 % = 1130, untaxed, payout 1600 + 1130; official hours, gross and tax unchanged');
+
+insert into public.salary_payments (pay_period_id, amount, payment_date) values (tests.id('pSE'), 1600, '2027-04-25');
+select tests.ok((select status from public.pay_periods where id = tests.id('pSE')) = 'partially_paid',
+                'paying only the net leaves the period partially paid when black pay is due');
+insert into public.salary_payments (pay_period_id, amount, payment_date) values (tests.id('pSE'), 1130, '2027-04-25');
+select tests.ok((select status from public.pay_periods where id = tests.id('pSE')) = 'paid', 'paying net + black total marks it paid');
+
+update public.pay_periods set is_finalized = true where id = tests.id('pSE');
+update public.pay_periods set black_hours = 6 where id = tests.id('pSE');
+select tests.ok((select black_total = 1356 and actual_total = 2956 and holiday_pay = 260 from public.pay_periods where id = tests.id('pSE')),
+                'black hours stay editable on a closed period and everything recalculates (6 x 200 x 1.13 = 1356)');
+select tests.ok((select count(*) from public.pay_periods where id = tests.id('pSE')) = 1, 'one row per period: holiday pay cannot be counted twice');
+select tests.fails($$update public.pay_periods set black_hours = -1 where id = tests.id('pSE')$$, 'negative black hours rejected');
+select tests.fails($$update public.pay_periods set black_hours = 745 where id = tests.id('pSE')$$, 'more black hours than a month has rejected');
+
+update public.pay_periods set report_text = E'10.03.27–09.04.27\nTim 10 Vargen' where id = tests.id('pSE');
+select tests.ok((select report_text like '10.03.27%' from public.pay_periods where id = tests.id('pSE')), 'edited period report is stored');
+
+-- another country: no holiday pay at all, black hours without 13 %
+insert into public.work_entries (work_object_id, work_date, hours) values (tests.id('objV'), '2027-05-12', 10);
+insert into public.pay_periods (period_start, period_end, payment_date, hourly_rate_snapshot, tax_percentage_snapshot, currency,
+                                work_country, tax_residence, contract_type, pay_basis, black_hours)
+values ('2027-05-10', '2027-06-09', '2027-06-25', 30, 10, 'PLN', 'PL', 'PL', 'manual', 'hourly', 4);
+select tests.ok((select holiday_rate = 0 and holiday_pay = 0 and black_pay = 120 and black_holiday_pay = 0 and black_total = 120
+                 and net_salary = 270 and actual_total = 390
+                 from public.pay_periods where period_start = '2027-05-10'),
+                'Poland: no 13 %, black hours paid at the plain rate');
+commit;
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-0000-0000-000000000002', true);
+select tests.ok((select count(*) from public.pay_periods where id = tests.id('pSE')) = 0, 'B cannot see A''s black hours or holiday pay');
+update public.pay_periods set black_hours = 100 where id = tests.id('pSE');
+commit;
+select tests.ok((select black_hours from public.pay_periods where id = tests.id('pSE')) = 6, 'B cannot change A''s black hours');

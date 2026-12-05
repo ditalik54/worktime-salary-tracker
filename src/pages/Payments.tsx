@@ -15,7 +15,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { Segmented } from '../components/ui/Segmented'
 import { StatusBadge } from '../components/StatusBadge'
 import { PaymentFormModal } from '../components/forms/PaymentFormModal'
-import { remainingCents } from '../lib/selectors'
+import { payoutCents, remainingCents } from '../lib/selectors'
 import { toScaled } from '../lib/money'
 import { formatCents, formatDate, formatDateTime, formatHours, formatMoney, formatPeriod } from '../lib/format'
 import { PAYMENT_TYPE_LABEL } from '../lib/payments'
@@ -107,7 +107,7 @@ function PaymentsContent() {
             const pays = byPeriod.get(p.id) ?? []
             const isOpen = open === p.id
             const rem = remainingCents(p)
-            const overpaid = toScaled(p.paid_amount) - toScaled(p.net_salary)
+            const overpaid = toScaled(p.paid_amount) - payoutCents(p)
             return (
               <Card key={p.id} className="overflow-hidden">
                 <button
@@ -129,7 +129,11 @@ function PaymentsContent() {
                   <dl className="tabular grid flex-1 grid-cols-3 gap-2 text-sm sm:grid-cols-5">
                     <Cell label="Брутто" value={formatMoney(p.gross_salary, p.currency)} className="hidden sm:block" />
                     <Cell label="Утримання" value={formatMoney(p.tax_amount, p.currency)} className="hidden sm:block" />
-                    <Cell label="Нетто" value={formatMoney(p.net_salary, p.currency)} strong />
+                    {toScaled(p.black_total ?? 0) > 0 ? (
+                      <Cell label="До виплати" value={formatCents(payoutCents(p), p.currency)} strong />
+                    ) : (
+                      <Cell label="Нетто" value={formatMoney(p.net_salary, p.currency)} strong />
+                    )}
                     <Cell label="Виплачено" value={formatMoney(p.paid_amount, p.currency)} />
                     <Cell label={overpaid > 0 ? 'Переплата' : 'Залишок'} value={formatCents(overpaid > 0 ? overpaid : rem, p.currency)} tone={rem > 0 ? 'accent' : undefined} />
                   </dl>

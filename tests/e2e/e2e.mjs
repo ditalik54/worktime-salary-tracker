@@ -195,6 +195,32 @@ await page.goto(BASE + '/settings')
   out('ok - calculator: 30 000 kr, table 32 -> 24 297 kr net (Skatteverket table: 5 703 kr)')
 }
 
+// black hours, period summary, Swedish holiday pay, period report
+await page.goto(BASE + '/salary')
+await page.getByLabel('Чорні години за період').first().fill('5')
+await page.getByRole('button', { name: 'Зберегти години' }).first().click()
+await page.getByText('Чорні години збережено').waitFor()
+await page.getByText('Відпускні 13% на чорні години').first().waitFor()
+await page.getByText('Фактично отримано за період').first().waitFor()
+out('ok - black hours saved; Sweden adds 13 % holiday pay and the actual total')
+{
+  const report = page.getByLabel('Текст звіту')
+  const txt = await report.inputValue()
+  const lines = txt.split('\n')
+  const good = /^\d\d\.\d\d\.\d\d–\d\d\.\d\d\.\d\d$/.test(lines[0]) && lines.slice(1).every((l) => l.startsWith('Tim ')) && lines.length >= 3 && !/чорн|разом/i.test(txt)
+  out(`${good ? 'ok' : 'FAIL'} - period report: one line per location, no total, no black hours (${lines.length - 1} lines)`)
+  await report.fill(txt + '\nдодатковий рядок')
+  await page.getByRole('button', { name: 'Зберегти зміни' }).click()
+  await page.getByText('Звіт збережено').waitFor()
+  await page.reload()
+  const kept = await page.getByLabel('Текст звіту').inputValue()
+  out(`${kept.includes('додатковий рядок') ? 'ok' : 'FAIL'} - edited report is saved and kept after reload`)
+  await page.getByRole('button', { name: 'Повернути автоматичний' }).click()
+  await page.getByText('Повернуто автоматичний звіт').waitFor()
+  await page.getByText('Відпускні 13%', { exact: true }).first().waitFor()
+  out('ok - accumulated holiday pay card shown for Sweden')
+}
+
 // mobile: country selector
 await page.setViewportSize({ width: 390, height: 844 })
 await page.goto(BASE + '/settings')

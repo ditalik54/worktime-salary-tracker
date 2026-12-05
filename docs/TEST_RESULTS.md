@@ -1,5 +1,14 @@
 # Test results
 
+## Black hours, period report, holiday pay (executed 5 December 2026)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` (unit + UI) | **133 passed**, 15 files |
+| `npm run test:db` | **102 checks passed** (13 new: holiday pay only in Sweden, black hours ×1.13 untaxed, payout and status, edits on closed periods, limits, RLS) |
+| `npm run test:integration` | **19 passed** |
+| `tests/e2e/e2e.mjs` | **31 steps passed**, no overflow at 375–1440 px |
+
 ## Sweden (executed 4 December 2026)
 
 | Check | Result |

@@ -49,6 +49,10 @@ interface DataState {
   removePayment(id: string): Promise<void>
   setFinalized(id: string, finalized: boolean): Promise<void>
   correctSnapshot(period: PayPeriod, rate: number, tax: number): Promise<void>
+  /** total black hours of a period (entered once when closing it) */
+  setBlackHours(id: string, hours: number): Promise<void>
+  /** edited period report, or null to use the generated one */
+  saveReport(id: string, text: string | null): Promise<void>
 }
 
 const DataContext = createContext<DataState | null>(null)
@@ -270,6 +274,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       },
       async correctSnapshot(period, rate, tax) {
         await api.updatePeriodSnapshot(period, rate, tax)
+        setPeriods(await api.listPeriods())
+      },
+      async setBlackHours(id, hours) {
+        await api.updatePeriodBlackHours(id, hours)
+        setPeriods(await api.listPeriods())
+      },
+      async saveReport(id, text) {
+        await api.updatePeriodReport(id, text)
         setPeriods(await api.listPeriods())
       },
     }

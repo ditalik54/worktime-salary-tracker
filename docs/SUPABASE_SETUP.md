@@ -24,6 +24,7 @@ Pick **one** of the two ways.
    2. `20261204000001_countries_currencies_tax.sql` (countries, currencies, tax rules, calculation history, new settings and pay-period columns)
    3. `20261204000002_reference_data.sql` (the 50 countries, currencies and verified tax rules; safe to re-run)
    4. `20261204000003_reference_data_sweden.sql` (adds the Swedish 2026 rules; safe to re-run)
+   5. `20261205000001_black_hours_holiday_pay.sql` (black hours, period report text, Swedish holiday pay 13 %)
 
    The tax migrations only add tables and columns; existing rows are kept.
    After changing `src/lib/geo` or `src/lib/tax/rules.ts`, regenerate the seed with

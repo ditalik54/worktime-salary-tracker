@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+import { generatePeriodReport, periodReport, shortDate } from './periodReport'
+import { holidayBalanceUntil, holidayBalances } from './holiday'
+import { payoutCents, remainingCents } from './selectors'
+import type { PayPeriod } from '../types/db'
+
+const objects = [
+  { id: 'a', name: 'P85380 STC' },
+  { id: 'b', name: '7380 Vargen' },
+  { id: 'c', name: '7430 Lagmanen' },
+  { id: 'd', name: 'Empty' },
+]
+const period = { period_start: '2026-10-11', period_end: '2026-11-10' }
+const entries = [
+  { work_object_id: 'a', work_date: '2026-10-11', hours: 8 },
+  { work_object_id: 'a', work_date: '2026-10-12', hours: '7.5' },
+  { work_object_id: 'b', work_date: '2026-11-10', hours: 6 },
+  { work_object_id: 'c', work_date: '2026-10-20', hours: 4 },
+  { work_object_id: 'c', work_date: '2026-10-10', hours: 9 }, // previous period
+  { work_object_id: 'b', work_date: '2026-11-11', hours: 9 }, // next period
+]
+
+describe('period report', () => {
+  it('header uses the short period dates', () => {
+    expect(shortDate('2026-10-11')).toBe('11.10.26')
+  })
+
+  it('one line per location, only this period, no total', () => {
+    const text = generatePeriodReport(period, entries, objects)
+    expect(text).toBe(['11.10.26–10.11.26', 'Tim 7380 Vargen — 6', 'Tim 7430 Lagmanen — 4', 'Tim P85380 STC — 15,5'].join('\n'))
+    expect(text).not.toMatch(/разом|total|всього/i)
+    expect(text).not.toContain('Empty')
+  })
+
+  it('an edited report wins over the generated one; null goes back to generated', () => {
+    expect(periodReport({ ...period, report_text: 'мій текст' }, entries, objects)).toEqual({ text: 'мій текст', edited: true })
+    expect(periodReport({ ...period, report_text: null }, entries, objects).edited).toBe(false)
+  })
+})
+
+const P = (o: Partial<PayPeriod>): PayPeriod => ({ net_salary: 1000, paid_amount: 0, currency: 'SEK', work_country: 'SE', period_start: '2026-01-01', holiday_pay: 0, ...o }) as PayPeriod
+
+describe('holiday pay balance and payout', () => {
+  it('balances are kept per country and each period counts once', () => {
+    const list = [
+      P({ id: '1', period_start: '2026-01-01', holiday_pay: 260 }),
+      P({ id: '2', period_start: '2026-02-01', holiday_pay: '130.50' }),
+      P({ id: '3', period_start: '2026-03-01', work_country: 'PL', currency: 'PLN', holiday_pay: 0 }),
+    ]
+    expect(holidayBalances(list)).toEqual([{ country: 'SE', currency: 'SEK', totalCents: 39050, periods: 2 }])
+    expect(holidayBalanceUntil(list, list[0])).toBe(26000)
+    expect(holidayBalanceUntil(list, list[1])).toBe(39050)
+  })
+
+  it('payout = net + black total; remaining uses it', () => {
+    const p = P({ net_salary: 1600, actual_total: 2730, paid_amount: 1600 })
+    expect(payoutCents(p)).toBe(273000)
+    expect(remainingCents(p)).toBe(113000)
+    expect(payoutCents(P({ net_salary: 1600 }))).toBe(160000) // older rows without the column
+  })
+})
