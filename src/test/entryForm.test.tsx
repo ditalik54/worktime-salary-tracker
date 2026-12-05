@@ -16,7 +16,7 @@ const entries: WorkEntry[] = [
 
 vi.mock('../lib/supabase', () => ({ isSupabaseConfigured: true, supabase: {} }))
 vi.mock('../context/DataContext', () => ({
-  useData: () => ({ objects, entries, today: '2027-01-12', addEntry, editEntry, addObject: vi.fn() }),
+  useData: () => ({ objects, entries, today: '2027-01-13', addEntry, editEntry, addObject: vi.fn() }),
 }))
 
 import { EntryFormModal } from '../components/forms/EntryFormModal'
@@ -41,19 +41,25 @@ describe('EntryFormModal', () => {
     await userEvent.type(screen.getByLabelText(/^Години/), '7,5')
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
     await waitFor(() => expect(addEntry).toHaveBeenCalled()).catch((e) => { console.log('DOM:', document.body.textContent); throw e })
-    expect(addEntry).toHaveBeenCalledWith({ work_date: '2027-01-12', work_object_id: 'A', hours: 7.5, comment: null })
+    expect(addEntry).toHaveBeenCalledWith({ work_date: '2027-01-13', work_object_id: 'A', hours: 7.5, comment: null })
     expect(await screen.findByText(/Збережено: 7,5 год/)).toBeInTheDocument()
   })
 
-  it('shows the hours already logged that day (multiple objects per day)', async () => {
+  it('one entry per day: picking a recorded day in the calendar opens it for editing', async () => {
+    editEntry.mockResolvedValue(undefined)
     renderForm()
-    expect(screen.getByText(/Цього дня вже: 8 год/)).toBeInTheDocument()
-    await userEvent.selectOptions(screen.getByLabelText(/Об'єкт/), 'B')
-    await userEvent.type(screen.getByLabelText(/^Години/), '4')
-    addEntry.mockResolvedValue(undefined)
-    await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
-    await waitFor(() => expect(addEntry).toHaveBeenCalled()).catch((e) => { console.log('DBG', (screen.getByLabelText(/^Години/) as HTMLInputElement).value, [...document.querySelectorAll('[role=alert]')].map(x=>x.textContent)); throw e })
-    expect(addEntry.mock.calls[0][0]).toMatchObject({ work_object_id: 'B', hours: 4 })
+    await userEvent.click(screen.getByLabelText(/^Дата/))
+    const day = screen.getByRole('button', { name: /^12\.01\.2027, записано: 8 год · Object A/ })
+    expect(day).toHaveAttribute('data-marked')
+    await userEvent.click(day)
+    expect(screen.getByText('Редагувати запис')).toBeInTheDocument()
+    const hours = screen.getByLabelText(/^Години/) as HTMLInputElement
+    expect(hours.value).toBe('8')
+    await userEvent.clear(hours)
+    await userEvent.type(hours, '9')
+    await userEvent.click(screen.getByRole('button', { name: 'Зберегти зміни' }))
+    await waitFor(() => expect(editEntry).toHaveBeenCalledWith('e1', expect.objectContaining({ hours: 9, work_date: '2027-01-12' })))
+    expect(addEntry).not.toHaveBeenCalled()
   })
 
   it('rejects zero and non-numeric hours without calling the database', async () => {
