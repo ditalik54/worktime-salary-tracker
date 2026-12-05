@@ -48,8 +48,8 @@ function SalaryContent() {
   const cur = useMemo(() => currentPeriod(today, rule, periods), [today, rule, periods])
 
   if (!settings) return null
-  // Sweden only: the holiday fund shows for a Swedish job, or while older Swedish periods still hold fund money
-  const showHoliday = settings.work_country === 'SE' || periods.some((x) => x.work_country === 'SE' && toScaled(x.holiday_pay ?? 0) > 0)
+  // Sweden only: the holiday fund shows only while the work country is Sweden (its money stays saved otherwise)
+  const showHoliday = settings.work_country === 'SE'
   const p = cur.stored
   const view = p ? periodView(p) : viewManual(0, 0, 'manual')
   const sortedPeriods = [...periods].sort((a, b) => (a.period_start < b.period_start ? 1 : -1))
