@@ -181,7 +181,7 @@ export async function updatePeriodSnapshot(p: PayPeriod, rate: number, tax: numb
 /** Black hours for a whole period; the database recalculates pay, holiday pay and payout. */
 export async function updatePeriodBlackHours(id: string, hours: number): Promise<void> {
   const res = await supabase.from('pay_periods').update({ black_hours: hours }).eq('id', id)
-  if (res.error) throw toAppError(res.error, 'Не вдалося зберегти чорні години')
+  if (res.error) throw toAppError(res.error, 'Не вдалося зберегти додаткові години')
 }
 
 /** Save an edited period report, or null to go back to the generated one. */

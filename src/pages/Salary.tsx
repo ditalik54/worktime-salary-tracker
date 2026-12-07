@@ -110,7 +110,7 @@ function SalaryContent() {
 
       {summary && (
         <Card>
-          <CardHeader title="Підсумок періоду" subtitle={`Офіційна зарплата, чорні години${toScaled(summary.holiday_rate ?? 0) > 0 ? ', відпускні' : ''} і фактична сума. Виберіть будь-який період, щоб переглянути або змінити`} />
+          <CardHeader title="Підсумок періоду" subtitle={`Офіційна зарплата, додаткові години${toScaled(summary.holiday_rate ?? 0) > 0 ? ', відпускні' : ''} і фактична сума. Виберіть будь-який період, щоб переглянути або змінити`} />
           <div className="grid gap-4 p-5">
             <Select label="Період" value={summary.id} onChange={(e) => setSummaryId(e.target.value)} containerClassName="sm:max-w-sm">
               {sortedPeriods.map((x) => (
@@ -150,7 +150,7 @@ function SalaryContent() {
                   <th className="px-3 py-2.5 text-right font-medium">Брутто</th>
                   <th className="px-3 py-2.5 text-right font-medium">Утримання</th>
                   <th className="px-3 py-2.5 text-right font-medium">Нетто</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Чорні год.</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Додат. год.</th>
                   <th className="px-3 py-2.5 text-right font-medium">Отримано</th>
                   <th className="px-3 py-2.5 font-medium">Стан</th>
                   <th className="px-5 py-2.5" />
@@ -234,7 +234,7 @@ function SalaryContent() {
         confirmLabel="Видалити"
         message={
           toDelete
-            ? `${formatPeriod(toDelete.period_start, toDelete.period_end)}: буде видалено період, його чорні години, змінений звіт і збережені розрахунки. Записи годин залишаться, і застосунок одразу створить період заново за поточними налаштуваннями (початок, день виплати, ставка).`
+            ? `${formatPeriod(toDelete.period_start, toDelete.period_end)}: буде видалено період, його додаткові години, змінений звіт і збережені розрахунки. Записи годин залишаться, і застосунок одразу створить період заново за поточними налаштуваннями (початок, день виплати, ставка).`
             : ''
         }
         onClose={() => setToDelete(null)}

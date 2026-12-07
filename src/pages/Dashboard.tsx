@@ -156,7 +156,7 @@ function DashboardContent() {
         <StatCard
           label="Години"
           value={formatHoursH(money.hoursH)}
-          hint={blackH ? `з них чорних ${formatHoursH(blackH)}` : inPeriod}
+          hint={blackH ? `з них додаткових ${formatHoursH(blackH)}` : inPeriod}
           icon={<Clock />}
           tone="info"
         />
@@ -165,7 +165,7 @@ function DashboardContent() {
         <StatCard
           label={cur.stored && toScaled(cur.stored.black_total ?? 0) > 0 ? "Разом за період" : "Нетто"}
           value={formatCents(cur.stored ? payoutCents(cur.stored) : money.netCents, currency)}
-          hint={cur.stored && toScaled(cur.stored.black_total ?? 0) > 0 ? "зарплата на руки + чорні, без фонду відпускних" : "на руки"}
+          hint={cur.stored && toScaled(cur.stored.black_total ?? 0) > 0 ? "зарплата на руки + додаткові, без фонду відпускних" : "на руки"}
           icon={<Wallet />}
           tone="success"
         />
@@ -174,7 +174,7 @@ function DashboardContent() {
       </section>
 
       {cur.stored?.work_country === 'SE' && (
-        <section aria-label="Швеція: зарплата, чорні години, фонд відпускних" className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3 [&>*]:min-w-0">
+        <section aria-label="Швеція: зарплата, додаткові години, фонд відпускних" className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3 [&>*]:min-w-0">
           <StatCard
             label="Зарплата на руки"
             value={formatMoney(cur.stored.net_salary, cur.stored.currency)}
@@ -183,7 +183,7 @@ function DashboardContent() {
             tone="success"
           />
           <StatCard
-            label="Чорні години до виплати"
+            label="Додаткові години до виплати"
             value={formatMoney(cur.stored.black_total ?? 0, cur.stored.currency)}
             hint={`з відпускними 13% одразу: ${formatMoney(cur.stored.black_holiday_pay ?? 0, cur.stored.currency)}`}
             icon={<Clock />}
@@ -259,7 +259,7 @@ function DashboardContent() {
             <TaxBreakdown view={view} currency={cur.stored?.currency ?? currency} />
             {cur.stored && (
               <Button variant="secondary" className="mt-3 w-full" onClick={() => setBlackOpen(true)}>
-                {toScaled(cur.stored.black_hours ?? 0) > 0 ? `Чорні години: ${formatHours(cur.stored.black_hours ?? 0)}` : 'Вписати чорні години'}
+                {toScaled(cur.stored.black_hours ?? 0) > 0 ? `Додаткові години: ${formatHours(cur.stored.black_hours ?? 0)}` : 'Вписати додаткові години'}
               </Button>
             )}
           </div>
@@ -324,7 +324,7 @@ function DashboardContent() {
       </Card>
       <ImportHoursModal open={importing} onClose={() => setImporting(false)} />
       {cur.stored && (
-        <Modal open={blackOpen} onClose={() => setBlackOpen(false)} size="lg" title="Чорні години" description={`Період ${formatPeriod(cur.start, cur.end)}. Суми перераховуються одразу, поки ви вводите`}>
+        <Modal open={blackOpen} onClose={() => setBlackOpen(false)} size="lg" title="Додаткові години" description={`Період ${formatPeriod(cur.start, cur.end)}. Суми перераховуються одразу, поки ви вводите`}>
           <PeriodSummary period={cur.stored} compact />
         </Modal>
       )}
