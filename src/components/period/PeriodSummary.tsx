@@ -3,7 +3,7 @@ import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Field'
-import { formatCents, formatHoursH } from '../../lib/format'
+import { formatCents, formatHoursH, pluralUk } from '../../lib/format'
 import { previewBlackHours } from '../../lib/blackPreview'
 import { toScaled } from '../../lib/money'
 import { parseHours } from '../../lib/validation'
@@ -74,6 +74,12 @@ export function PeriodSummary({ period, compact }: { period: PayPeriod; compact?
     { n: 6.6, label: 'Додаткові: після податку', value: formatCents(g.blackNetCents, c), muted: !black, hide: !se },
     { n: 7, label: `Додаткові: відпускні ${rate}% (від суми після податку)`, value: formatCents(g.blackHolidayCents, c), muted: !black, hide: !holiday },
     { n: 8, label: holiday ? 'Додаткові: до виплати (з відпускними)' : 'Додаткові години разом', value: formatCents(g.blackTotalCents, c), muted: !black, strong: se && black },
+    {
+      n: 8.5,
+      label: `Лікарняні (${Number(period.sick_days ?? 0)} ${pluralUk(Number(period.sick_days ?? 0), 'день', 'дні', 'днів')})`,
+      value: formatCents(toScaled(period.sick_pay ?? 0), c),
+      hide: !toScaled(period.sick_pay ?? 0),
+    },
     { n: 9, label: 'Фактично отримано за період', value: formatCents(g.payoutCents, c), strong: true },
     { n: 10, label: `Фонд відпускних ${rate}% на кінець періоду`, value: formatCents(balance, c), hide: !holiday },
   ]

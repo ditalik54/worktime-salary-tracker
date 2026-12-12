@@ -7,6 +7,9 @@ const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:4173'
 const out = (m) => console.log(m)
 const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ['--no-sandbox'] })
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'uk-UA', timezoneId: 'Europe/Warsaw' })
+// the expected figures use the verified 2026 rules: keep "today" inside a period paid in 2026
+const FIXED_NOW = new Date(process.env.E2E_TODAY ?? '2026-12-05T12:00:00+01:00')
+await ctx.clock.setFixedTime(FIXED_NOW)
 const page = await ctx.newPage()
 const errors = []
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -183,6 +186,33 @@ await page.reload()
 const after = await page.locator('form').filter({ has: page.getByRole('combobox', { name: 'Країна роботи' }) }).getByRole('combobox', { name: 'Країна роботи' }).innerText()
 out(`${after.includes('Польща') ? 'ok' : 'FAIL'} - tax settings persist after reload`)
 
+// Poland: sick leave with an amount per day, added to the period payout
+await page.goto(BASE + '/time')
+await page.getByRole('button', { name: 'Лікарняний' }).click()
+{
+  const dlg = page.getByRole('dialog')
+  await dlg.getByLabel('З дати').fill('2026-12-01')
+  await dlg.getByLabel('По дату (включно)').fill('2026-12-03')
+  await dlg.getByLabel('Сума за один день').fill('200')
+  await dlg.getByText(/3 дні/).first().waitFor()
+  await dlg.getByRole('button', { name: 'Записати' }).click()
+  await page.getByText('Лікарняний записано: 3 дні').waitFor()
+  await page.getByText(/3 дні × 200,00/).first().waitFor()
+  out('ok - sick leave: 3 days × 200 zł recorded and listed')
+  await page.goto(BASE + '/salary')
+  await page.getByRole('heading', { name: 'Підсумок періоду' }).waitFor()
+  const sickRow = await page.getByText(/Лікарняні \(3 дні\)/).first().waitFor({ timeout: 5000 }).then(() => 1, () => 0)
+  out(`${sickRow ? 'ok' : 'FAIL'} - sick leave shows in the period summary`)
+  await page.goto(BASE + '/time')
+  await page.getByRole('button', { name: 'Видалити лікарняний' }).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Видалити' }).click()
+  await page.getByText('Лікарняний видалено').waitFor()
+  out('ok - sick leave deleted')
+  await page.getByRole('button', { name: 'Оновити дані' }).first().click()
+  await page.getByText('Дані оновлено').waitFor()
+  out('ok - refresh button reloads the data')
+}
+
 await page.goto(BASE + '/')
 await page.getByText('Податки і внески').first().waitFor()
 await page.getByText('Повністю підтримується').first().waitFor()
@@ -332,7 +362,7 @@ async function setStartDay(day) {
 }
 {
   const before = await payRows()
-  const t = new Date()
+  const t = new Date(FIXED_NOW)
   const ym = (y, m) => `${String(m).padStart(2, '0')}.${y}`
   const first = await setStartDay(1)
   const expFirst = `01.${ym(t.getFullYear(), t.getMonth() + 1)}`
@@ -386,12 +416,14 @@ async function setStartDay(day) {
   const dlg = page.getByRole('dialog').first()
   await dlg.getByLabel('Текст').fill(['12:07 header noise', `${today.slice(8, 10)}.${today.slice(5, 7)}.${today.slice(2, 4)}. 9 Tim ЖК Сонячний`, '01.10.26. 11 Tim 7430 Lagmanen 230', '02.10.26. 10 tim 7430 Lagmanen', '05.10.26. 8'].join('\n'))
   const rows = await dlg.locator('tbody tr').count()
-  const blocked = await dlg.getByRole('button', { name: 'Імпортувати' }).isDisabled()
-  await dlg.getByLabel(/Для рядків без об'єкта/).selectOption({ label: '7430 Lagmanen (новий)' })
+  // a line without an object goes to the object used last, until another is picked
+  const blocked = (await dlg.getByLabel(/Рядки без об'єкта/).inputValue()) !== '' && !(await dlg.getByRole('button', { name: 'Імпортувати' }).isDisabled())
+  const offersExisting = (await dlg.getByLabel('Що зробити з «7430 Lagmanen»').locator('option').allInnerTexts()).some((t) => t.startsWith('Додати до:'))
+  await dlg.getByLabel(/Рядки без об'єкта/).selectOption({ label: '7430 Lagmanen (новий)' })
   const newObj = await dlg.getByLabel("Назва нового об'єкта 7430 Lagmanen").inputValue()
   await dlg.getByRole('button', { name: 'Імпортувати' }).click()
   await page.getByText(/Імпортовано: додано 3, нових об'єктів 1/).waitFor()
-  out(`${rows === 4 && blocked && newObj === '7430 Lagmanen' ? 'ok' : 'FAIL'} - import: 4 dated lines read, asks where to put hours without an object, merges «7430 Lagmanen 230», skips the day already recorded`)
+  out(`${rows === 4 && blocked && offersExisting && newObj === '7430 Lagmanen' ? 'ok' : 'FAIL'} - import: 4 dated lines read, a line without an object goes to the last object (changeable), an unknown name can be added to an existing object, merges «7430 Lagmanen 230», skips the day already recorded`)
   await page.goto(BASE + '/time')
   await page.waitForLoadState('networkidle')
   const all = await page.getByText('7430 Lagmanen').count()

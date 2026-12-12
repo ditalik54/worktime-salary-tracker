@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Clock, Download, ImageUp, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { Clock, Download, ImageUp, Pencil, Plus, Search, Thermometer, Trash2, X } from 'lucide-react'
 import { ImportHoursModal } from '../components/forms/ImportHoursModal'
+import { SickLeaveModal } from '../components/forms/SickLeaveModal'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import { useQuickAdd } from '../components/layout/QuickAdd'
@@ -18,6 +19,7 @@ import { currentPeriod } from '../lib/selectors'
 import { toScaled } from '../lib/money'
 import { downloadCsv } from '../lib/csv'
 import { entriesCsv } from '../lib/exports'
+import { groupSickDays, type SickRange } from '../lib/sick'
 import type { WorkEntry } from '../types/db'
 
 const PAGE_DAYS = 31
@@ -31,7 +33,7 @@ export default function WorkTime() {
 }
 
 function WorkTimeContent() {
-  const { entries, objects, periods, rule, today, removeEntry, rateSource, currency } = useData()
+  const { entries, objects, periods, rule, today, removeEntry, rateSource, currency, settings, sickDays, removeSickDays } = useData()
   const { openEntry } = useQuickAdd()
   const toast = useToast()
   const [search, setSearch] = useState('')
@@ -43,6 +45,10 @@ function WorkTimeContent() {
   const [toDelete, setToDelete] = useState<WorkEntry | null>(null)
   const [limit, setLimit] = useState(PAGE_DAYS)
   const [importing, setImporting] = useState(false)
+  const [sickOpen, setSickOpen] = useState(false)
+  const [sickToDelete, setSickToDelete] = useState<SickRange | null>(null)
+  // sick leave with an amount per day: Poland (and anyone who already has such records)
+  const showSick = settings?.work_country === 'PL' || sickDays.length > 0
 
   const range = useMemo(() => {
     if (from || to) return { from: from || undefined, to: to || undefined }
@@ -54,6 +60,10 @@ function WorkTimeContent() {
     return {}
   }, [month, from, to])
 
+  const sickRanges = useMemo(() => {
+    const inRange = sickDays.filter((s) => (!range.from || s.sick_date >= range.from) && (!range.to || s.sick_date <= range.to))
+    return groupSickDays(inRange)
+  }, [sickDays, range])
   const filtered = useMemo(() => filterEntries(entries, { ...range, objectId: objectId || undefined, search }, objects), [entries, range, objectId, search, objects])
   const days = useMemo(() => groupByDay(filtered), [filtered])
   const totals = useMemo(() => totalsFor(filtered, rateSource), [filtered, rateSource])
@@ -92,6 +102,11 @@ function WorkTimeContent() {
             <Button variant="secondary" onClick={() => setImporting(true)} icon={<ImageUp className="size-4" />}>
               Зі скріншота
             </Button>
+            {showSick && (
+              <Button variant="secondary" onClick={() => setSickOpen(true)} icon={<Thermometer className="size-4" />}>
+                Лікарняний
+              </Button>
+            )}
             <Button onClick={() => openEntry()} icon={<Plus className="size-4" />}>
               Додати години
             </Button>
@@ -143,6 +158,36 @@ function WorkTimeContent() {
         <Summary label="Днів" value={String(days.length)} />
         <Summary label="Брутто" value={formatCents(totals.grossCents, currency)} />
       </div>
+
+      {showSick && sickRanges.length > 0 && (
+        <Card className="mb-4 overflow-hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-line bg-surface-2/40 px-4 py-2.5 sm:px-5">
+            <span className="flex items-center gap-2 text-sm font-semibold">
+              <Thermometer className="size-4 text-muted" /> Лікарняні
+            </span>
+            <span className="tabular text-sm font-semibold">{formatCents(sickRanges.reduce((a, r) => a + r.totalCents, 0), currency)}</span>
+          </div>
+          <ul className="divide-y divide-line">
+            {sickRanges.map((r) => (
+              <li key={r.ids[0]} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">
+                    {r.from === r.to ? formatDate(r.from) : `${formatDate(r.from)} – ${formatDate(r.to)}`}
+                  </p>
+                  <p className="tabular mt-0.5 text-xs text-muted">
+                    {r.days} {pluralUk(r.days, 'день', 'дні', 'днів')} × {formatCents(r.perDayCents, currency)}
+                    {r.comment && ` · ${r.comment}`}
+                  </p>
+                </div>
+                <span className="tabular shrink-0 text-right text-sm font-semibold">{formatCents(r.totalCents, currency)}</span>
+                <Button variant="ghost" size="icon" onClick={() => setSickToDelete(r)} aria-label="Видалити лікарняний" className="hover:text-danger">
+                  <Trash2 className="size-4" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {days.length === 0 ? (
         <Card>
@@ -207,6 +252,31 @@ function WorkTimeContent() {
       )}
 
       <ImportHoursModal open={importing} onClose={() => setImporting(false)} />
+      <SickLeaveModal open={sickOpen} onClose={() => setSickOpen(false)} />
+      <ConfirmDialog
+        open={!!sickToDelete}
+        title="Видалити лікарняний?"
+        message={
+          sickToDelete && (
+            <>
+              {sickToDelete.from === sickToDelete.to ? formatDate(sickToDelete.from) : `${formatDate(sickToDelete.from)} – ${formatDate(sickToDelete.to)}`} · {sickToDelete.days}{' '}
+              {pluralUk(sickToDelete.days, 'день', 'дні', 'днів')} · {formatCents(sickToDelete.totalCents, currency)}. Розрахунок періоду буде оновлено.
+            </>
+          )
+        }
+        confirmLabel="Видалити"
+        onClose={() => setSickToDelete(null)}
+        onConfirm={async () => {
+          if (!sickToDelete) return
+          try {
+            await removeSickDays(sickToDelete.ids)
+            toast.success('Лікарняний видалено')
+            setSickToDelete(null)
+          } catch (e) {
+            toast.error((e as Error).message)
+          }
+        }}
+      />
       <ConfirmDialog
         open={!!toDelete}
         title="Видалити запис?"

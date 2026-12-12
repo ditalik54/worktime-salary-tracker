@@ -33,7 +33,9 @@ function ImportHours({ open, onClose }: Props) {
   const [replace, setReplace] = useState<Record<string, boolean>>({})
   const [skip, setSkip] = useState<Record<string, boolean>>({})
   const [rename, setRename] = useState<Record<string, string>>({})
-  const [bulk, setBulk] = useState<Choice>('')
+  const [bulkPicked, setBulk] = useState<Choice | null>(null)
+  /** a name read from the screenshot that matches no object: '' = create it, 'e:<id>' = add to that existing object */
+  const [mapNew, setMapNew] = useState<Record<string, Choice>>({})
   const [saving, setSaving] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -41,6 +43,13 @@ function ImportHours({ open, onClose }: Props) {
   const refs = useMemo(() => resolveObjectNames(parsed.map((p) => p.object), objects), [parsed, objects])
   const newNames = useMemo(() => [...new Set([...refs.values()].filter((r): r is Extract<ObjectRef, { kind: 'new' }> => r.kind === 'new').map((r) => r.name))], [refs])
   const objName = (id: string) => objects.find((o) => o.id === id)?.name ?? '—'
+  // rows without an object go to the object you worked on last, unless you pick another
+  const lastObjectId = useMemo(() => {
+    const active = new Set(objects.filter((o) => o.status === 'active').map((o) => o.id))
+    return [...entries].sort((a, b) => (a.work_date < b.work_date ? 1 : -1)).find((e) => active.has(e.work_object_id))?.work_object_id ?? objects.find((o) => o.status === 'active')?.id
+  }, [entries, objects])
+  const bulk: Choice = bulkPicked ?? (lastObjectId ? `e:${lastObjectId}` : '')
+  const detectedNew = useMemo(() => newNames.filter((n) => parsed.some((p) => p.object && refs.get(p.object)?.kind === 'new' && (refs.get(p.object) as { name: string }).name === n)), [newNames, parsed, refs])
 
   const rows = useMemo(() => {
     const seen = new Set<string>()
@@ -48,7 +57,8 @@ function ImportHours({ open, onClose }: Props) {
       const key = `${p.line}:${p.raw}`
       const ref = p.object ? refs.get(p.object) : undefined
       const auto: Choice = ref?.kind === 'existing' ? `e:${ref.id}` : ref?.kind === 'new' ? `n:${ref.name}` : ''
-      const picked = choice[key] ?? (auto || bulk)
+      const first = choice[key] ?? (auto || bulk)
+      const picked = first.startsWith('n:') && mapNew[first.slice(2)] ? mapNew[first.slice(2)] : first
       let error = p.error
       if (!error && p.date && seen.has(p.date)) error = 'Цей день уже є вище у списку'
       if (p.date && !p.error) seen.add(p.date)
@@ -57,7 +67,7 @@ function ImportHours({ open, onClose }: Props) {
         !!existing && Number(existing.hours) === p.hours && picked === `e:${existing.work_object_id}`
       return { ...p, key, picked, error, existing, sameAsExisting }
     })
-  }, [parsed, refs, choice, bulk, entries])
+  }, [parsed, refs, choice, bulk, mapNew, entries])
 
   const plan = rows.map((r) => {
     if (r.error || skip[r.key]) return { r, action: 'skip' as const }
@@ -178,16 +188,38 @@ function ImportHours({ open, onClose }: Props) {
         />
 
         {noObjectRows > 0 && (
-          <Select label={`Для рядків без об'єкта (${noObjectRows})`} value={bulk} onChange={(e) => setBulk(e.target.value)}>
+          <Select
+            label={`Рядки без об'єкта (${noObjectRows}): записати до`}
+            value={bulk}
+            onChange={(e) => setBulk(e.target.value)}
+            hint={bulkPicked === null && bulk ? "Вибрано об'єкт, з яким ви працювали останнім. Можна змінити тут або в кожному рядку" : undefined}
+          >
             {options}
           </Select>
         )}
 
-        {usedNew.length > 0 && (
-          <div className="grid gap-2 rounded-md border border-line bg-surface-2/50 p-3">
-            <p className="text-sm font-medium">Будуть створені нові об'єкти</p>
-            {usedNew.map((n) => (
-              <Input key={n} aria-label={`Назва нового об'єкта ${n}`} value={rename[n] ?? n} onChange={(e) => setRename((s) => ({ ...s, [n]: e.target.value }))} error={finalName(n) ? undefined : 'Вкажіть назву'} />
+        {detectedNew.length > 0 && (
+          <div className="grid gap-3 rounded-md border border-line bg-surface-2/50 p-3">
+            <div>
+              <p className="text-sm font-medium">На скріншоті є об'єкти, яких у вас немає</p>
+              <p className="text-xs text-muted">Створіть новий об'єкт або додайте ці години до існуючого (наприклад, якщо назву розпізнано з помилкою)</p>
+            </div>
+            {detectedNew.map((n) => (
+              <div key={n} className="grid gap-2 sm:grid-cols-2">
+                <Select aria-label={`Що зробити з «${n}»`} label={`«${n}»`} value={mapNew[n] ?? ''} onChange={(e) => setMapNew((s) => ({ ...s, [n]: e.target.value }))}>
+                  <option value="">Створити новий об'єкт</option>
+                  {objects
+                    .filter((o) => o.status === 'active')
+                    .map((o) => (
+                      <option key={o.id} value={`e:${o.id}`}>
+                        Додати до: {o.name}
+                      </option>
+                    ))}
+                </Select>
+                {!mapNew[n] && (
+                  <Input label="Назва нового об'єкта" aria-label={`Назва нового об'єкта ${n}`} value={rename[n] ?? n} onChange={(e) => setRename((s) => ({ ...s, [n]: e.target.value }))} error={finalName(n) ? undefined : 'Вкажіть назву'} />
+                )}
+              </div>
             ))}
           </div>
         )}

@@ -4,6 +4,8 @@ import type { HistoryInsert, TaxPatch } from '../lib/taxSync'
 import type {
   HolidayWithdrawal,
   HolidayWithdrawalInput,
+  SickDay,
+  SickDayInput,
   PayPeriod,
   PaymentInput,
   Profile,
@@ -274,4 +276,31 @@ export async function deleteHolidayWithdrawal(id: string): Promise<void> {
   const res = await supabase.from('holiday_withdrawals').delete().eq('id', id).select('id')
   if (res.error) throw toAppError(res.error, 'Не вдалося видалити запис')
   if (!res.data?.length) throw toAppError(null, 'Запис не знайдено')
+}
+
+// ---------- sick leave (Poland) ----------
+/** Empty list when the table is not installed yet, so the rest of the app keeps working. */
+export async function listSickDays(): Promise<SickDay[]> {
+  const res = await supabase.from('sick_days').select('*').order('sick_date', { ascending: false })
+  if (res.error) {
+    if (res.error.code === '42P01' || res.error.code === 'PGRST205') return []
+    throw toAppError(res.error, 'Не вдалося завантажити лікарняні')
+  }
+  return (res.data ?? []) as SickDay[]
+}
+
+/** One row per day; a day that already has sick leave gets the new amount. */
+export async function saveSickDays(rows: SickDayInput[]): Promise<void> {
+  if (!rows.length) return
+  const res = await supabase.from('sick_days').upsert(rows, { onConflict: 'user_id,sick_date' }).select('id')
+  if (res.error) {
+    if (res.error.code === '42P01' || res.error.code === 'PGRST205') throw toAppError(null, 'Лікарняні ще не увімкнені в базі даних (потрібно виконати SQL-оновлення)')
+    throw toAppError(res.error, 'Не вдалося зберегти лікарняний')
+  }
+}
+
+export async function deleteSickDays(ids: string[]): Promise<void> {
+  if (!ids.length) return
+  const res = await supabase.from('sick_days').delete().in('id', ids).select('id')
+  if (res.error) throw toAppError(res.error, 'Не вдалося видалити лікарняний')
 }

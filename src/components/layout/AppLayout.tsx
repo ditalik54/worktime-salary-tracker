@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { LogOut, Menu, Plus, X } from 'lucide-react'
+import { LogOut, Menu, Plus, RefreshCw, X } from 'lucide-react'
 import { isOffline } from '../../lib/supabase'
 import { NAV } from './nav'
 import { Logo } from './Logo'
@@ -15,7 +15,7 @@ import type { WorkEntry } from '../../types/db'
 
 export function AppLayout() {
   const { user, signOut } = useAuth()
-  const { profile } = useData()
+  const { profile, refresh } = useData()
   const toast = useToast()
   const location = useLocation()
   const [entryOpen, setEntryOpen] = useState(false)
@@ -44,6 +44,54 @@ export function AppLayout() {
     .slice(0, 2)
     .map((s) => s[0]!.toUpperCase())
     .join('')
+
+  const [refreshing, setRefreshing] = useState(false)
+  const lastRefresh = useRef(0)
+
+  const doRefresh = useCallback(async (manual: boolean) => {
+    if (isOffline) return
+    lastRefresh.current = Date.now()
+    if (manual) setRefreshing(true)
+    try {
+      // a newer version of the site was published: load it (the data comes with it)
+      if (await hasNewVersion()) {
+        window.location.reload()
+        return
+      }
+      await refresh()
+      if (manual) toast.success('Дані оновлено')
+    } catch (e) {
+      if (manual) toast.error((e as Error).message)
+    } finally {
+      if (manual) setRefreshing(false)
+    }
+  }, [refresh, toast])
+
+  // coming back to the app (iPhone home-screen app, another tab): fetch fresh data
+  useEffect(() => {
+    if (isOffline) return
+    lastRefresh.current = Date.now() // the data was just loaded
+    const onShow = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastRefresh.current > 30_000) void doRefresh(false)
+    }
+    document.addEventListener('visibilitychange', onShow)
+    return () => {
+      document.removeEventListener('visibilitychange', onShow)
+    }
+  }, [doRefresh])
+
+  const refreshBtn = (cls: string) =>
+    isOffline ? null : (
+      <button
+        onClick={() => void doRefresh(true)}
+        disabled={refreshing}
+        className={cls}
+        aria-label="Оновити дані"
+        title="Оновити дані"
+      >
+        <RefreshCw className={cn('size-[18px]', refreshing && 'animate-spin')} />
+      </button>
+    )
 
   const logout = async () => {
     try {
@@ -91,6 +139,7 @@ export function AppLayout() {
               <p className="truncate text-[13px] font-medium">{name}</p>
               {profile?.full_name && !isOffline && <p className="truncate text-[11px] text-faint">{user?.email}</p>}
             </div>
+            {refreshBtn('hidden rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-fg disabled:opacity-60 lg:block')}
             {!isOffline && <button onClick={logout} className="hidden rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-fg lg:block" aria-label="Вийти" title="Вийти">
               <LogOut className="size-4" />
             </button>}
@@ -100,6 +149,8 @@ export function AppLayout() {
         {/* Mobile top bar */}
         <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b border-line bg-bg/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-sm md:hidden">
           <Logo className="text-[28px]" />
+          <div className="flex items-center gap-1">
+          {refreshBtn('grid size-10 place-items-center rounded-md text-muted hover:text-fg disabled:opacity-60')}
           <button
             onClick={() => setMenuOpen(true)}
             className="-mr-2 grid size-10 place-items-center rounded-md text-muted hover:text-fg"
@@ -108,6 +159,7 @@ export function AppLayout() {
           >
             <Menu className="size-5" />
           </button>
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1240px] px-4 pt-5 pb-28 min-[390px]:px-5 sm:px-6 md:pt-8 md:pb-12 lg:px-10">
@@ -196,4 +248,19 @@ function BottomLink({ to, short, icon: Icon }: { to: string; short: string; icon
       {short}
     </NavLink>
   )
+}
+
+/** true when the published index.html points at a different app bundle than the one running now */
+async function hasNewVersion(): Promise<boolean> {
+  const current = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]')?.getAttribute('src')
+  if (!current) return false
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}index.html?t=${Date.now()}`, { cache: 'no-store' })
+    if (!res.ok) return false
+    const html = await res.text()
+    const m = html.match(/<script[^>]+type="module"[^>]+src="([^"]+)"/)
+    return !!m && m[1] !== current
+  } catch {
+    return false
+  }
 }

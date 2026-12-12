@@ -79,7 +79,7 @@ export function previewBlackHours(period: PayPeriod, periods: PayPeriod[], black
     blackNetCents,
     blackHolidayCents,
     blackTotalCents,
-    payoutCents: netCents + blackTotalCents,
+    payoutCents: netCents + blackTotalCents + toScaled(period.sick_pay ?? 0),
     overWorked: !monthly && blackH > workedH,
   }
 }

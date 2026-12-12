@@ -9,7 +9,7 @@ export const BACKUP_APP = 'worktime-salary-tracker'
 export const BACKUP_VERSION = 1
 
 // order matters: parents before children on import, children before parents on delete
-const TABLES = ['work_objects', 'pay_periods', 'work_entries', 'salary_payments', 'holiday_withdrawals', 'tax_calculations'] as const
+const TABLES = ['work_objects', 'pay_periods', 'work_entries', 'salary_payments', 'holiday_withdrawals', 'sick_days', 'tax_calculations'] as const
 type Table = (typeof TABLES)[number]
 type Row = Record<string, unknown>
 
@@ -65,6 +65,7 @@ export function backupSummary(b: Backup) {
     periods: b.tables.pay_periods?.length ?? 0,
     payments: b.tables.salary_payments?.length ?? 0,
     withdrawals: b.tables.holiday_withdrawals?.length ?? 0,
+    sickDays: b.tables.sick_days?.length ?? 0,
   }
 }
 
@@ -110,6 +111,7 @@ export async function restoreBackup(userId: string, b: Backup): Promise<void> {
       })
     for (let i = 0; i < rows.length; i += 200) {
       const res = await supabase.from(t).insert(rows.slice(i, i + 200))
+      if (res.error && (res.error.code === '42P01' || res.error.code === 'PGRST205')) throw toAppError(null, `У цій базі ще немає таблиці ${t}: спершу оновіть базу даних`)
       fail(res.error, `Не вдалося відновити дані (${t})`)
     }
   }

@@ -10,6 +10,8 @@ import type { RateSource } from '../lib/stats'
 import type {
   HolidayWithdrawal,
   HolidayWithdrawalInput,
+  SickDay,
+  SickDayInput,
   PayPeriod,
   PaymentInput,
   Profile,
@@ -35,11 +37,14 @@ interface DataState {
   taxCalcs: TaxCalculationRow[]
   /** money taken out of the holiday pay fund */
   withdrawals: HolidayWithdrawal[]
+  sickDays: SickDay[]
   rule: PeriodRule
   rateSource: RateSource
   currency: string
   today: string
   reload(): Promise<void>
+  /** fetch everything again without the loading screen (the refresh button, returning to the app) */
+  refresh(): Promise<void>
   // mutations: all throw AppError on failure, nothing is reported as saved unless the DB confirmed it
   addEntry(input: WorkEntryInput): Promise<void>
   editEntry(id: string, input: WorkEntryInput): Promise<void>
@@ -51,6 +56,8 @@ interface DataState {
   removeObject(id: string, moveTo: string | null): Promise<void>
   addWithdrawal(input: HolidayWithdrawalInput): Promise<void>
   removeWithdrawal(id: string): Promise<void>
+  saveSickDays(rows: SickDayInput[]): Promise<void>
+  removeSickDays(ids: string[]): Promise<void>
   editObject(id: string, input: Partial<WorkObjectInput> & { status?: WorkObject['status'] }): Promise<void>
   saveSettings(input: SettingsInput): Promise<void>
   saveProfile(fullName: string): Promise<void>
@@ -87,6 +94,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [payments, setPayments] = useState<SalaryPayment[]>([])
   const [taxCalcs, setTaxCalcs] = useState<TaxCalculationRow[]>([])
   const [withdrawals, setWithdrawals] = useState<HolidayWithdrawal[]>([])
+  const [sickDays, setSickDays] = useState<SickDay[]>([])
   const [today, setToday] = useState(() => todayISO())
   const syncing = useRef<Promise<void> | null>(null)
 
@@ -178,7 +186,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setLoading(true)
     setError(null)
     try {
-      const [p, s, o, e, per, pay, calcs, wd] = await Promise.all([
+      const [p, s, o, e, per, pay, calcs, wd, sick] = await Promise.all([
         api.getProfile(userId),
         api.getSettings(userId),
         api.listObjects(),
@@ -187,8 +195,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
         api.listPayments(),
         api.listTaxCalculations(),
         api.listHolidayWithdrawals(),
+        api.listSickDays(),
       ])
       setWithdrawals(wd)
+      setSickDays(sick)
       setProfile(p)
       setSettings(s)
       setObjects(o)
@@ -202,6 +212,32 @@ export function DataProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
+  }, [userId, runSync])
+
+  const refresh = useCallback(async () => {
+    if (!userId) return
+    const [p, s, o, e, per, pay, calcs, wd, sick] = await Promise.all([
+      api.getProfile(userId),
+      api.getSettings(userId),
+      api.listObjects(),
+      api.listEntries(),
+      api.listPeriods(),
+      api.listPayments(),
+      api.listTaxCalculations(),
+      api.listHolidayWithdrawals(),
+      api.listSickDays(),
+    ])
+    setWithdrawals(wd)
+    setSickDays(sick)
+    setProfile(p)
+    setSettings(s)
+    setObjects(o)
+    setEntries(e)
+    setPeriods(per)
+    setPayments(pay)
+    setTaxCalcs(calcs)
+    setError(null)
+    await runSync(s, e, per)
   }, [userId, runSync])
 
   // Initial load from Supabase. DataProvider is only mounted for a signed-in user
@@ -240,6 +276,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       payments,
       taxCalcs,
       withdrawals,
+      sickDays,
       rule,
       today,
       currency: settings?.currency ?? 'PLN',
@@ -249,6 +286,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         taxPercentage: settings?.tax_percentage ?? 0,
       },
       reload,
+      refresh,
       async addEntry(input) {
         await api.createEntry(input)
         await refreshEntriesAndPeriods()
@@ -285,6 +323,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
       async addWithdrawal(input) {
         await api.createHolidayWithdrawal(input)
         setWithdrawals(await api.listHolidayWithdrawals())
+      },
+      async saveSickDays(rows) {
+        await api.saveSickDays(rows)
+        const [sick, per] = await Promise.all([api.listSickDays(), api.listPeriods()])
+        setSickDays(sick)
+        setPeriods(per)
+      },
+      async removeSickDays(ids) {
+        await api.deleteSickDays(ids)
+        const [sick, per] = await Promise.all([api.listSickDays(), api.listPeriods()])
+        setSickDays(sick)
+        setPeriods(per)
       },
       async removeWithdrawal(id) {
         await api.deleteHolidayWithdrawal(id)
@@ -357,7 +407,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setTaxCalcs(await api.listTaxCalculations())
       },
     }
-  }, [loading, error, profile, settings, objects, entries, periods, payments, taxCalcs, withdrawals, today, reload, refreshEntriesAndPeriods, refreshPaymentsAndPeriods, runSync, userId])
+  }, [loading, error, profile, settings, objects, entries, periods, payments, taxCalcs, withdrawals, sickDays, today, reload, refresh, refreshEntriesAndPeriods, refreshPaymentsAndPeriods, runSync, userId])
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
 }

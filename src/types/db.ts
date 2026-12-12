@@ -125,6 +125,9 @@ export interface PayPeriod {
   black_total?: Numeric
   /** net salary + black total: what is actually paid for the period */
   actual_total?: Numeric
+  /** sick days in the period and their sum (added to actual_total as entered) */
+  sick_days?: Numeric
+  sick_pay?: Numeric
   /** edited period report (null = generated from the entries) */
   report_text?: string | null
 }
@@ -196,4 +199,16 @@ export interface HolidayWithdrawal {
   comment: string | null
   created_at: string
 }
+export interface SickDay {
+  id: string
+  user_id: string
+  sick_date: string
+  /** money for that day, as the user entered it */
+  amount: Numeric
+  comment: string | null
+  created_at: string
+  updated_at: string
+}
+export type SickDayInput = Pick<SickDay, 'sick_date' | 'comment'> & { amount: number }
+
 export type HolidayWithdrawalInput = Pick<HolidayWithdrawal, 'country' | 'currency' | 'taken_on' | 'comment'> & { amount: number }
