@@ -10,6 +10,8 @@ const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, l
 // the expected figures use the verified 2026 rules: keep "today" inside a period paid in 2026
 const FIXED_NOW = new Date(process.env.E2E_TODAY ?? '2026-12-05T12:00:00+01:00')
 await ctx.clock.setFixedTime(FIXED_NOW)
+// the full-screen banner is closed by a tap; tests start with it closed
+await ctx.addInitScript(() => sessionStorage.setItem('banner-closed', '1'))
 const page = await ctx.newPage()
 const errors = []
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
