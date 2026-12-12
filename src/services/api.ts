@@ -304,3 +304,14 @@ export async function deleteSickDays(ids: string[]): Promise<void> {
   const res = await supabase.from('sick_days').delete().in('id', ids).select('id')
   if (res.error) throw toAppError(res.error, 'Не вдалося видалити лікарняний')
 }
+
+// ---------- change detection ----------
+/** Short text that changes when any of the user's data changes; null when the database has no such function yet. */
+export async function getDataFingerprint(): Promise<string | null> {
+  const res = await supabase.rpc('data_fingerprint')
+  if (res.error) {
+    if (res.error.code === 'PGRST202' || res.error.code === '42883') return null
+    throw toAppError(res.error, 'Не вдалося перевірити зміни')
+  }
+  return typeof res.data === 'string' ? res.data : null
+}

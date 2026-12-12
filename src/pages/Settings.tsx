@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import type { UserSettings } from '../types/db'
 import { Download, KeyRound, LogOut, Monitor, Moon, Sun, Upload } from 'lucide-react'
 import { isOffline } from '../lib/supabase'
+import { localWrite } from '../lib/localWrites'
 import { backupSummary, exportBackup, parseBackup, restoreBackup, type Backup } from '../services/backup'
 import { saveTextFile } from '../lib/download'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
@@ -339,8 +340,10 @@ function BackupSettings() {
         onConfirm={async () => {
           if (!pending || !user) return
           try {
-            await restoreBackup(user.id, pending)
-            await reload()
+            await localWrite(async () => {
+              await restoreBackup(user.id, pending)
+              await reload()
+            })
             toast.success('Дані відновлено з копії')
           } catch (e) {
             toast.error((e as Error).message)

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { localWrite } from '../lib/localWrites'
 import * as api from '../services/api'
 import { toAppError } from '../services/errors'
 import { useAuth } from './AuthContext'
@@ -167,10 +168,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const prev = syncing.current
       const next = (prev ?? Promise.resolve())
         .catch(() => undefined)
-        .then(async () => {
-          const current = prev || !stored ? await api.listPeriods() : stored
-          await syncPeriods(s, ents, current)
-        })
+        .then(() =>
+          localWrite(async () => {
+            const current = prev || !stored ? await api.listPeriods() : stored
+            await syncPeriods(s, ents, current)
+          }),
+        )
       syncing.current = next
       try {
         await next
@@ -261,7 +264,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setPeriods(per)
   }, [])
 
-  const value = useMemo<DataState>(() => {
+  const raw = useMemo<DataState>(() => {
     const rule: PeriodRule = settings
       ? { startDay: settings.period_start_day, paymentDay: settings.payment_day }
       : { startDay: 10, paymentDay: 25 }
@@ -408,8 +411,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
       },
     }
   }, [loading, error, profile, settings, objects, entries, periods, payments, taxCalcs, withdrawals, sickDays, today, reload, refresh, refreshEntriesAndPeriods, refreshPaymentsAndPeriods, runSync, userId])
+  // oxlint-disable-next-line react/refs -- false positive: the refs are read inside the async methods, not here
+  const value = useMemo(() => withLocalWrites(raw), [raw])
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
+}
+
+/** every mutation (and reload/refresh, which may sync periods) counts as this device's own write */
+function withLocalWrites(v: DataState): DataState {
+  const out = { ...v } as Record<string, unknown>
+  for (const [k, fn] of Object.entries(v)) {
+    if (typeof fn === 'function') out[k] = (...args: unknown[]) => localWrite(() => (fn as (...a: unknown[]) => Promise<unknown>)(...args))
+  }
+  return out as unknown as DataState
 }
 
 function taxSnapshotOf(s: UserSettings): TaxSnapshot {

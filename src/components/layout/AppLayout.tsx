@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { LogOut, Menu, Plus, RefreshCw, X } from 'lucide-react'
 import { isOffline } from '../../lib/supabase'
+import { localWriteState } from '../../lib/localWrites'
+import * as api from '../../services/api'
 import { NAV } from './nav'
 import { Logo } from './Logo'
 import { QuickAddContext } from './QuickAdd'
@@ -46,12 +48,17 @@ export function AppLayout() {
     .join('')
 
   const [refreshing, setRefreshing] = useState(false)
+  const [stale, setStale] = useState(false)
+  const baseline = useRef<string | null>(null)
+  const baseVersion = useRef(-1)
   const lastRefresh = useRef(0)
 
   const doRefresh = useCallback(async (manual: boolean) => {
     if (isOffline) return
     lastRefresh.current = Date.now()
     if (manual) setRefreshing(true)
+    setStale(false)
+    baseline.current = null
     try {
       // a newer version of the site was published: load it (the data comes with it)
       if (await hasNewVersion()) {
@@ -80,18 +87,43 @@ export function AppLayout() {
     }
   }, [doRefresh])
 
-  const refreshBtn = (cls: string) =>
-    isOffline ? null : (
-      <button
-        onClick={() => void doRefresh(true)}
-        disabled={refreshing}
-        className={cls}
-        aria-label="Оновити дані"
-        title="Оновити дані"
-      >
-        <RefreshCw className={cn('size-[18px]', refreshing && 'animate-spin')} />
-      </button>
-    )
+  // another device changed the data: offer a refresh (checked every 2 s while the page is visible)
+  useEffect(() => {
+    if (isOffline) return
+    let stopped = false
+    let running = false
+    const tick = async () => {
+      if (stopped || running || document.visibilityState !== 'visible') return
+      const before = localWriteState()
+      if (before.busy) return
+      running = true
+      try {
+        const fp = await api.getDataFingerprint()
+        if (fp === null) {
+          stopped = true // the database does not offer change detection yet
+          return
+        }
+        const after = localWriteState()
+        if (stopped || after.busy || after.version !== before.version) return
+        // our own write (or the first check): the screen already shows this state
+        if (baseline.current === null || before.version !== baseVersion.current) {
+          baseline.current = fp
+          baseVersion.current = before.version
+          return
+        }
+        if (fp !== baseline.current) setStale(true)
+      } catch {
+        // offline for a moment: try again on the next tick
+      } finally {
+        running = false
+      }
+    }
+    const id = window.setInterval(() => void tick(), 2000)
+    return () => {
+      stopped = true
+      window.clearInterval(id)
+    }
+  }, [])
 
   const logout = async () => {
     try {
@@ -139,7 +171,6 @@ export function AppLayout() {
               <p className="truncate text-[13px] font-medium">{name}</p>
               {profile?.full_name && !isOffline && <p className="truncate text-[11px] text-faint">{user?.email}</p>}
             </div>
-            {refreshBtn('hidden rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-fg disabled:opacity-60 lg:block')}
             {!isOffline && <button onClick={logout} className="hidden rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-fg lg:block" aria-label="Вийти" title="Вийти">
               <LogOut className="size-4" />
             </button>}
@@ -149,8 +180,6 @@ export function AppLayout() {
         {/* Mobile top bar */}
         <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b border-line bg-bg/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-sm md:hidden">
           <Logo className="text-[28px]" />
-          <div className="flex items-center gap-1">
-          {refreshBtn('grid size-10 place-items-center rounded-md text-muted hover:text-fg disabled:opacity-60')}
           <button
             onClick={() => setMenuOpen(true)}
             className="-mr-2 grid size-10 place-items-center rounded-md text-muted hover:text-fg"
@@ -159,12 +188,33 @@ export function AppLayout() {
           >
             <Menu className="size-5" />
           </button>
-          </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1240px] px-4 pt-5 pb-28 min-[390px]:px-5 sm:px-6 md:pt-8 md:pb-12 lg:px-10">
           <Outlet />
         </main>
+
+        {stale && (
+          <div
+            role="status"
+            className="animate-fade-in fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 md:bottom-6 md:pl-[72px] lg:pl-64"
+          >
+            <div className="flex items-center gap-1 rounded-full border border-line-strong bg-surface py-1 pr-1 pl-4 shadow-[0_8px_28px_rgb(0_0_0/0.28)]">
+              <span className="text-[13px] text-muted">Є нові дані</span>
+              <button
+                onClick={() => void doRefresh(true)}
+                disabled={refreshing}
+                className="ml-2 flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-[13px] font-semibold text-accent-fg disabled:opacity-70"
+              >
+                <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} />
+                Оновити
+              </button>
+              <button onClick={() => setStale(false)} className="grid size-9 place-items-center rounded-full text-muted hover:text-fg" aria-label="Сховати">
+                <X className="size-4" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Mobile bottom navigation */}
         <nav
