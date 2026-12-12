@@ -48,12 +48,6 @@ export function AppLayout() {
     .join('')
 
   const [refreshing, setRefreshing] = useState(false)
-  // full-screen banner, closed with a tap (once per browser session)
-  const [banner, setBanner] = useState(() => sessionStorage.getItem('banner-closed') !== '1')
-  const closeBanner = () => {
-    sessionStorage.setItem('banner-closed', '1')
-    setBanner(false)
-  }
   const [stale, setStale] = useState(false)
   const baseline = useRef<string | null>(null)
   const baseVersion = useRef(-1)
@@ -199,17 +193,6 @@ export function AppLayout() {
         <main className="mx-auto w-full max-w-[1240px] px-4 pt-5 pb-28 min-[390px]:px-5 sm:px-6 md:pt-8 md:pb-12 lg:px-10">
           <Outlet />
         </main>
-
-        {banner && (
-          <button
-            onClick={closeBanner}
-            aria-label="Закрити напис"
-            className="animate-fade-in fixed inset-0 z-[60] flex flex-col items-center justify-center gap-6 bg-bg px-4"
-          >
-            <span className="text-center text-[22vw] leading-none font-black tracking-tight text-accent md:text-[16vw]">ЮРА L0X</span>
-            <span className="text-sm text-faint">Торкніться, щоб закрити</span>
-          </button>
-        )}
 
         {stale && (
           <div
