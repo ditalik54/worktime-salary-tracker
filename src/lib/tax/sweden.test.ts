@@ -72,7 +72,7 @@ describe('Sweden in the engine', () => {
   it('is fully supported, with the April rule from 1 April 2026', () => {
     expect(findRule({ ...ctx, payDate: '2026-02-25' })?.version).toBe('SE-EMP-2026.1')
     expect(findRule(ctx)?.version).toBe('SE-EMP-2026.2')
-    expect(findRule({ ...ctx, payDate: '2027-01-25' })).toBeUndefined()
+    expect(findRule({ ...ctx, payDate: '2026-12-25' })?.version).toBe('SE-EMP-2026.2')
   })
 
   it('net = gross − table tax; employer contributions are separate', () => {
@@ -106,5 +106,37 @@ describe('Sweden in the engine', () => {
 
   it('a different tax residence is not supported', () => {
     expect(calculateTax({ ...ctx, taxResidence: 'PL' }, kr(30_000)).status).toBe('unsupported')
+  })
+})
+
+// Skatteverket, "Skatteavdrag för månadslön 2027" (SKVFS 2026:19), column 1
+const rule27 = TAX_RULES.find((r) => r.version === 'SE-EMP-2027.1')!
+const OFFICIAL_2027: Record<number, Array<[number, number]>> = {
+  29: [[5000, 412], [12000, 1420], [18000, 2557], [22000, 3409], [30000, 5171], [41000, 7665], [55000, 11725], [62000, 14858], [75000, 21228]],
+  32: [[5000, 412], [15000, 2153], [25000, 4477], [30000, 5696], [35000, 6915], [40000, 8132], [45000, 9724], [50000, 11324], [55000, 12924], [60000, 15227], [70000, 20427], [80000, 25627]],
+  36: [[5000, 412], [12000, 1741], [18000, 3153], [22000, 4215], [30000, 6396], [41000, 9482], [55000, 14522], [62000, 18145], [75000, 25426]],
+}
+const PERCENT_2027: Record<number, number> = { 29: 30, 32: 32, 36: 35 }
+
+describe('Sweden 2027, monthly withholding = official tax tables', () => {
+  for (const [table, rows] of Object.entries(OFFICIAL_2027)) {
+    it(`table ${table}, column 1`, () => {
+      for (const [salary, tax] of rows) expect([salary, seMonthlyWithholding(rule27.parameters, kr(salary), Number(table)).monthly]).toEqual([salary, kr(tax)])
+    })
+    it(`table ${table}: ${PERCENT_2027[Number(table)]} % just above 80 000 kr`, () => {
+      expect(seMonthlyWithholding(rule27.parameters, kr(80_100), Number(table)).percent).toBe(PERCENT_2027[Number(table)])
+    })
+  }
+
+  it('pays in 2027 use the 2027 rules; the youth reduction ends after September', () => {
+    const ctx = { workCountry: 'SE', taxResidence: 'SE', contract: 'employment', payDate: '2027-01-25' }
+    expect(findRule(ctx)?.version).toBe('SE-EMP-2027.1')
+    expect(findRule({ ...ctx, payDate: '2027-10-25' })?.version).toBe('SE-EMP-2027.2')
+    const params = { seTable: 32, seYouth: true }
+    const jan = calculateTax({ ...ctx, params }, kr(30_000))
+    expect(jan.totalDeductionsCents).toBe(kr(5_696))
+    expect(jan.employerCents).toBe(kr(5_202.5) + kr(1_571))
+    expect(jan.lines.some((l) => l.label.includes('2004–2008'))).toBe(true)
+    expect(calculateTax({ ...ctx, payDate: '2027-10-25', params }, kr(30_000)).employerCents).toBe(kr(9_426))
   })
 })

@@ -95,6 +95,28 @@ const SE_2026 = {
   employerBp: 3142,
 }
 
+/** Sweden 2027 (SKV 433 utgåva 37): new basbelopp, skiktgräns and public service cap; formulas unchanged. */
+const SE_2027 = {
+  ...SE_2026,
+  prisbasbelopp: 5_960_000,
+  inkomstbasbelopp: 8_660_000,
+  stateThreshold: 66_030_000,
+  publicServiceMax: 122_900,
+}
+
+const SE_SOURCES_2027: RuleSource[] = [
+  { title: 'Skatteverket — Teknisk beskrivning för skattetabeller 2027 (SKV 433, utgåva 37)', url: 'https://www.skatteverket.se/download/18.57256371a2661eba5b44a/1797273848289/teknisk-beskrivning-skv-433-2027-utgava-37.pdf' },
+  { title: 'Skatteverket — Skattetabeller 2027 (tabell 29–42, SKVFS 2026:19)', url: 'https://www.skatteverket.se/foretag/arbetsgivare/arbetsgivaravgifterochskatteavdrag/skattetabeller.4.96cca41179bad4b1aa8a46.html' },
+  { title: 'Skatteverket — Arbetsgivaravgifter (31,42%; födda 2004–2008: 20,81% t.o.m. 30 september 2027)', url: 'https://www.skatteverket.se/foretag/arbetsgivare/arbetsgivaravgifterochskatteavdrag/arbetsgivaravgifter.4.233f91f71260075abe8800020817.html' },
+]
+
+const SE_LIMITS_2027 = [
+  'Колонка 1 податкової таблиці: зарплата, вік до 67 років на 1 січня 2027 (народжені 1960 і пізніше), податкове резидентство у Швеції.',
+  'До 80 000 kr на місяць результат дорівнює офіційній таблиці; вище — відсоток таблиці, обчислений за тією ж формулою SKV 433.',
+  'Вкажіть номер таблиці зі своєї A-skattsedel: він уже містить комунальний і регіональний податок, begravningsavgift і kyrkoavgift.',
+  'Разові виплати (engångsbelopp), відпускні, sjuklön і jämkning не враховуються.',
+]
+
 const SE_LIMITS = [
   'Колонка 1 податкової таблиці: зарплата, вік до 66 років на 1 січня 2026, податкове резидентство у Швеції.',
   'До 80 000 kr на місяць результат дорівнює офіційній таблиці; вище — відсоток таблиці, обчислений за тією ж формулою SKV 433.',
@@ -271,10 +293,42 @@ export const TAX_RULES: TaxRuleDef[] = [
     status: 'full',
     calculator: 'se_employment',
     // from 1 April 2026: reduced employer contributions for people born 2003–2007, on pay up to 25 000 kr a month
-    parameters: { ...SE_2026, youthEmployerBp: 2081, youthEmployerCap: 2_500_000 },
+    parameters: { ...SE_2026, youthEmployerBp: 2081, youthEmployerCap: 2_500_000, youthBorn: '2003–2007' },
     limitations: SE_LIMITS,
     sources: SE_SOURCES,
     sourcePublished: '2025-12-09',
     lastVerified: '2026-12-04',
+  },
+  {
+    country: 'SE',
+    contract: 'employment',
+    taxYear: 2027,
+    effectiveFrom: '2027-01-01',
+    effectiveTo: '2027-09-30',
+    version: 'SE-EMP-2027.1',
+    status: 'full',
+    calculator: 'se_employment',
+    // the reduction for young employees continues until 30 September 2027, now for people born 2004–2008
+    parameters: { ...SE_2027, youthEmployerBp: 2081, youthEmployerCap: 2_500_000, youthBorn: '2004–2008' },
+    limitations: SE_LIMITS_2027,
+    sources: SE_SOURCES_2027,
+    sourcePublished: '2026-12-14',
+    lastVerified: '2026-12-16',
+  },
+  {
+    country: 'SE',
+    contract: 'employment',
+    taxYear: 2027,
+    effectiveFrom: '2027-10-01',
+    effectiveTo: '2027-12-31',
+    version: 'SE-EMP-2027.2',
+    status: 'full',
+    calculator: 'se_employment',
+    // from 1 October 2027 the full 31.42 % applies to everyone again
+    parameters: { ...SE_2027 },
+    limitations: SE_LIMITS_2027,
+    sources: SE_SOURCES_2027,
+    sourcePublished: '2026-12-14',
+    lastVerified: '2026-12-16',
   },
 ]
