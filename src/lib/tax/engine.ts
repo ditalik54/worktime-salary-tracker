@@ -30,7 +30,7 @@ export interface TaxParams {
   uaPsp?: boolean
   /** SE: tax table number from the A-skattsedel (29–42) */
   seTable?: number
-  /** SE: young employee with reduced employer contributions (born 2003–2007 in 2026, 2004–2008 in 2027, until 30 September 2027) */
+  /** SE: born 2003–2007 (reduced employer contributions from 1 April 2026) */
   seYouth?: boolean
 }
 
@@ -455,7 +455,7 @@ function seEmployment(rule: TaxRuleDef, gross: number, _ytd: YearToDate, params:
   if (params.seYouth && youthBp) {
     const cap = n(p, 'youthEmployerCap')
     employer = pct(Math.min(gross, cap), youthBp) + pct(Math.max(0, gross - cap), employerBp)
-    employerLabel = `Arbetsgivaravgifter 20,81% до 25 000 kr (народжені ${String(p.youthBorn ?? '2003–2007')})`
+    employerLabel = 'Arbetsgivaravgifter 20,81% до 25 000 kr (народжені 2003–2007)'
   } else employer = pct(gross, employerBp)
 
   const extra = [`Податкова таблиця ${tableNo}${params.seTable ? '' : ' (за замовчуванням, вкажіть свою)'}, колонка 1${percent !== null ? `, ${percent}% від суми` : ''}.`]
