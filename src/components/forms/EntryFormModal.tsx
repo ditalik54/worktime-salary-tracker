@@ -26,7 +26,8 @@ interface Props {
 
 const QUICK_HOURS = ["4", "6", "8", "10", "12"];
 /** one entry per day (the database enforces the same: work_entries_one_per_day) */
-const ONE_PER_DAY = true;
+// one entry per day AND object: several objects on the same day are allowed
+const ONE_PER_DAY = false;
 
 export function EntryFormModal(props: Props) {
   if (!props.open) return null;
@@ -90,16 +91,15 @@ function EntryForm({ open, entry: initial, defaults, onClose }: Props) {
     (e) => ONE_PER_DAY || e.work_object_id === values.work_object_id,
   );
   const clashText = clash
-    ? `На ${formatDate(clash.work_date)} вже записано ${formatHours(clash.hours)} (${objLabel(clash.work_object_id)}). Відредагуйте той запис або виберіть іншу дату`
+    ? `На ${formatDate(clash.work_date)} вже записано ${formatHours(clash.hours)} (${objLabel(clash.work_object_id)}). Відредагуйте той запис, виберіть інший об'єкт або іншу дату`
     : undefined;
 
   const marked = useMemo(() => {
     const m = new Map<string, string>();
-    for (const e of entries)
-      m.set(
-        e.work_date,
-        `${formatHours(e.hours)} · ${objLabel(e.work_object_id)}`,
-      );
+    for (const e of entries) {
+      const t = `${formatHours(e.hours)} · ${objLabel(e.work_object_id)}`;
+      m.set(e.work_date, m.has(e.work_date) ? `${m.get(e.work_date)}, ${t}` : t);
+    }
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries, objects]);
@@ -107,8 +107,12 @@ function EntryForm({ open, entry: initial, defaults, onClose }: Props) {
 
   /** Picking a day that already has hours opens that day's entry for editing. */
   const pickDate = (d: string) => {
+    // the same day on the same object opens that entry; another object on that day is a new entry
     const existing = entries.find(
-      (e) => e.work_date === d && e.id !== entry?.id,
+      (e) =>
+        e.work_date === d &&
+        e.id !== entry?.id &&
+        e.work_object_id === values.work_object_id,
     );
     if (existing && existing.id !== initial?.id) {
       setEntry(existing);

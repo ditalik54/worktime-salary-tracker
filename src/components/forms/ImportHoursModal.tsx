@@ -60,9 +60,11 @@ function ImportHours({ open, onClose }: Props) {
       const first = choice[key] ?? (auto || bulk)
       const picked = first.startsWith('n:') && mapNew[first.slice(2)] ? mapNew[first.slice(2)] : first
       let error = p.error
-      if (!error && p.date && seen.has(p.date)) error = 'Цей день уже є вище у списку'
-      if (p.date && !p.error) seen.add(p.date)
-      const existing = p.date ? entries.find((e) => e.work_date === p.date) : undefined
+      // one entry per day and object: the same day on another object is a separate entry
+      const dayKey = `${p.date}|${picked}`
+      if (!error && p.date && picked && seen.has(dayKey)) error = 'Цей день на цьому об\'єкті вже є вище у списку'
+      if (p.date && !p.error && picked) seen.add(dayKey)
+      const existing = p.date && picked.startsWith('e:') ? entries.find((e) => e.work_date === p.date && `e:${e.work_object_id}` === picked) : undefined
       const sameAsExisting =
         !!existing && Number(existing.hours) === p.hours && picked === `e:${existing.work_object_id}`
       return { ...p, key, picked, error, existing, sameAsExisting }

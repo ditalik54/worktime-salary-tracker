@@ -87,11 +87,17 @@ out('ok - three entries added (two objects, decimal hours)')
 {
   await page.getByRole('button', { name: 'Додати години' }).first().click()
   const dlg = page.getByRole('dialog').first()
-  // opening on a day that already has hours: blocked, with a way to edit that day
+  // the same day on the same object: blocked, with a way to edit that entry
+  await dlg.getByLabel(/^Об'єкт/).selectOption({ label: 'ЖК Сонячний' })
   await dlg.getByText(/вже записано 8 год/).waitFor()
   const disabled = await dlg.getByRole('button', { name: 'Зберегти', exact: true }).isDisabled()
-  out(`${disabled ? 'ok' : 'FAIL'} - a second entry on the same day is blocked (existing entry shown)`)
-  // the calendar marks the recorded days; picking one opens it for editing
+  out(`${disabled ? 'ok' : 'FAIL'} - a second entry on the same day and object is blocked (existing entry shown)`)
+  // another object on the same day is allowed
+  await dlg.getByLabel(/^Об'єкт/).selectOption({ label: 'Склад Mokotów' })
+  await dlg.getByText(/Цього дня вже: 8 год/).waitFor()
+  const enabled = await dlg.getByRole('button', { name: 'Зберегти', exact: true }).isEnabled()
+  out(`${enabled ? 'ok' : 'FAIL'} - another object on the same day is allowed`)
+  // the calendar marks the recorded days; picking one with the same object opens it for editing
   await dlg.getByLabel('Дата').click()
   const markedDays = await dlg.locator('[data-marked]').count()
   await dlg.getByRole('dialog', { name: 'Календар' }).getByRole('button', { name: /записано: 4 год/ }).click()
